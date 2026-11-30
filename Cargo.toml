@@ -149,11 +149,10 @@ serde-saphyr = { version = "1.3.0", default-features = false, features = ["deser
 
 # Email: sanitising untrusted HTML bodies before they reach the client's
 # sandboxed frame (conversations). html5ever-based allow-list cleaner.
-# Pinned: 4.2.4 is newer than the two-week rule because it fixes
-# RUSTSEC-2026-0373 (CSS `url(` matched case-sensitively, so `URL(` could
-# slip a remote image past the scheme filter). Relax to a caret
-# requirement after 2026-10-31.
-ammonia = "=4.2.4"
+# Pinned: 4.2.5 skips the two-week rule because it fixes RUSTSEC-2026-0533
+# (mutation XSS). 4.2.4 fixed RUSTSEC-2026-0373 (CSS `url(` matched
+# case-sensitively, so `URL(` could slip a remote image past the scheme filter).
+ammonia = "=4.2.5"
 # Email: inlining a message's style sheets into `style` attributes before
 # ammonia cleans it (conversations, campbooks-cloud#160). No default
 # features: never fetches a remote sheet (`http`) or reads a file (`file`).

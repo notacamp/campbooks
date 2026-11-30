@@ -17,6 +17,12 @@ ignore = [
   # pages module merges documents with (campbooks-cloud#363); no other Rust
   # crate speaks Yjs. Re-check when yrs moves to another small-string crate.
   { id = "RUSTSEC-2026-0215", reason = "unmaintained only; transitive via yrs (pages), which has no alternative" },
+  # chrono, chrono-tz and humantime are flagged unmaintained with no fixed
+  # version published (checked 2026-11-30: the latest releases are the flagged
+  # ones). Informational only, no vulnerability.
+  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained only; used directly and by sqlx, no replacement for the ecosystem" },
+  { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained only; arrives through rrule (calendar recurrence), no alternative" },
+  { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained only; arrives through object_store, no fixed version" },
 ]
 
 [licenses]
