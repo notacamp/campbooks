@@ -596,7 +596,7 @@ mod tests {
             ("identity.list_clients", "identity:clients"),
             ("workspaces.rename", "workspaces:write"),
             ("workspaces.members", "workspaces:admin"),
-            ("admin.overview", "admin:access"),
+            ("system.overview", "admin:access"),
             ("connectors.remove", "connectors:write"),
             ("assistant.teach", "assistant:write"),
             ("invoices.list", "invoices:read"),
