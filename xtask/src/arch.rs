@@ -741,8 +741,8 @@ fn check_mcp(name: &str, path: &str, operation: &serde_json::Value, violations: 
 
 /// An MCP operation that changes something can be taken back by the agent:
 /// it names an undo that is itself an MCP operation, or it is the undo of
-/// another MCP operation (a reversal such as `tasks.reopen`, which has no
-/// undo of its own). The owner allowed agents low-risk changes that have an
+/// another MCP operation (a reversal such as `tasks.reopen` or `pages.trash`,
+/// whose own undo, if any, agents need not have). The owner allowed agents low-risk changes that have an
 /// undo (campbooks-cloud#426).
 fn check_mcp_undos(mcp: &[(String, String, bool, Option<String>)]) -> Vec<String> {
     let ids: BTreeSet<&str> = mcp.iter().map(|(id, ..)| id.as_str()).collect();
@@ -755,13 +755,16 @@ fn check_mcp_undos(mcp: &[(String, String, bool, Option<String>)]) -> Vec<String
         if !mutates {
             continue;
         }
+        if reversals.contains(id.as_str()) {
+            // It takes back an MCP operation: the agent's way back already.
+            continue;
+        }
         match undo {
             Some(undo) if ids.contains(undo.as_str()) => {}
             Some(undo) => violations.push(format!(
                 "OpenAPI operation `{name}` opts `x-campbooks.mcp` in, but its undo `{undo}` does \
                  not: an agent must be able to take back what it changes"
             )),
-            None if reversals.contains(id.as_str()) => {}
             None => violations.push(format!(
                 "OpenAPI operation `{name}` opts `x-campbooks.mcp` in and changes data, but names \
                  no undo and undoes no MCP operation: agents may make only changes they can take back"
@@ -2363,6 +2366,23 @@ mod tests {
             },
             "its undo `mail.unarchive` does not",
         );
+        // A reversal passes whatever its own undo: unarchive's undo is not MCP.
+        let mut reversal = spec.clone();
+        reversal["paths"]["/api/v1/w/{workspace_id}/threads/{id}/unarchive"]["post"]["x-campbooks"]
+            ["undo"] = serde_json::json!("mail.list_threads_again");
+        reversal["paths"]["/api/v1/w/{workspace_id}/again"] = serde_json::json!({
+            "post": { "operationId": "mail.list_threads_again", "x-campbooks": meta(true) },
+        });
+        let mut again = owners.clone();
+        again.insert(
+            (
+                "POST".to_owned(),
+                "/api/v1/w/{workspace_id}/again".to_owned(),
+            ),
+            "mail".to_owned(),
+        );
+        let v = check_operations(&reversal, &again);
+        assert!(v.is_empty(), "{v:#?}");
         // A change with no undo, that undoes nothing.
         one(
             &|s| {
