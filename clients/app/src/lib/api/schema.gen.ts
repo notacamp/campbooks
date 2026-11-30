@@ -9130,7 +9130,11 @@ export interface components {
             redirect_uri?: string | null;
             /** @description The refresh token. */
             refresh_token?: string | null;
-            /** @description The resource the token is for (RFC 8707): the API's resource URI. */
+            /**
+             * @description The resource the token is for (RFC 8707): the API's or the MCP
+             *     server's resource URI. A code or refresh token is for the resource it
+             *     was authorized for: naming another is `invalid_target`.
+             */
             resource?: string | null;
             /**
              * @description Space-separated scopes (`client_credentials`: at most what the
@@ -23454,7 +23458,10 @@ export interface operations {
                 prompt?: string;
                 /** @description Seconds since the person last authenticated, at most. */
                 max_age?: number;
-                /** @description The resource the token is for (RFC 8707): the API's resource URI. */
+                /**
+                 * @description The resource the token is for (RFC 8707): the API's or the MCP
+                 *     server's resource URI; the API's when absent.
+                 */
                 resource?: string;
             };
             header?: never;
