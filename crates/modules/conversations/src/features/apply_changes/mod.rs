@@ -219,7 +219,10 @@ impl JobHandler for ApplyChanges {
             policy: &self.policy,
             needs: &self.needs,
             inbox: batch.inbox,
-            backfill: batch.backfill,
+            // History is read by a backfill's rules: never mirrored, no
+            // `member_replied`.
+            backfill: batch.backfill || batch.history,
+            history: batch.history,
             mirroring: BTreeMap::new(),
             touched: BTreeMap::new(),
             new_in: BTreeSet::new(),
@@ -429,6 +432,10 @@ struct Apply<'a> {
     /// The batch was read by the inbox's first sync: its messages' streams
     /// are never mirrored.
     backfill: bool,
+    /// The batch was read by the inbox's history import: its messages are
+    /// stored `historical` (campbooks-cloud#433), and nothing that spends a
+    /// model call, runs a taught rule or raises attention runs for them.
+    history: bool,
     /// Conversations whose received messages are to follow them at the
     /// provider, each once at the end of the batch, with the messages asked
     /// whatever they hold (a stale stream mark).
@@ -660,7 +667,8 @@ impl Apply<'_> {
         let inbound = message.direction == Direction::Inbound;
         let placement = threading::place(tx, self.inbox, message).await?;
         let template = subject_template(&message.subject);
-        let outcome = if inbound {
+        // Taught rules act on mail as it arrives: the history is not arriving.
+        let outcome = if inbound && !self.history {
             self.taught_outcome(
                 tx,
                 message,
@@ -690,6 +698,7 @@ impl Apply<'_> {
         let id = self
             .store(tx, message, prepared, conversation, template.as_deref())
             .await?;
+        self.mark_historical(tx, id).await?;
         if placement.conversation.is_some() && !sorted {
             self.follow_joined(tx, message, conversation).await?;
         }
@@ -748,7 +757,25 @@ impl Apply<'_> {
             .await?;
         self.tally.added += 1;
         self.new_in.insert(conversation);
-        self.note_correspondents(message, inbound);
+        if !self.history {
+            self.note_correspondents(message, inbound);
+        }
+        Ok(())
+    }
+
+    /// Mark message `id` of a history batch `historical`: stored, threaded and
+    /// searchable, never analysed, extracted from or raised as a need.
+    async fn mark_historical(
+        &self,
+        tx: &mut Transaction<'static, Postgres>,
+        id: MessageId,
+    ) -> Result<(), JobError> {
+        if self.history {
+            sqlx::query("UPDATE conversations.messages SET historical = true WHERE id = $1")
+                .bind(id)
+                .execute(&mut **tx)
+                .await?;
+        }
         Ok(())
     }
 
@@ -1253,7 +1280,7 @@ impl Apply<'_> {
         let conversations_changed = refresh.len();
         // The open waits on someone who just wrote, or was just written to,
         // in this inbox's other conversations: heard back, or nudged.
-        if !self.correspondents.is_empty() {
+        if !self.correspondents.is_empty() && !self.history {
             let addresses: Vec<&str> = self.correspondents.iter().map(String::as_str).collect();
             let waiting: Vec<ConversationId> = sqlx::query_scalar(WAITING_ON)
                 .bind(self.workspace.as_uuid())
@@ -1277,13 +1304,18 @@ impl Apply<'_> {
         }
         // What each conversation needs now, once its counts and state are
         // current (a conversation that is gone changes nothing).
-        for conversation in refresh {
-            needs::refresh(tx, self.events, self.ws, conversation, self.needs).await?;
+        // Historical mail raises nothing: no need is worked out for it, so
+        // nothing reaches Home or attention and no model is asked.
+        if !self.history {
+            for conversation in refresh {
+                needs::refresh(tx, self.events, self.ws, conversation, self.needs).await?;
+            }
         }
         // One summary per batch, counts only (campbooks-cloud#325): a batch
         // that changed nothing tracks nothing.
         let tally = &self.tally;
-        if tally.added + tally.updated + tally.removed > 0 {
+        // (A history batch tracks nothing: it is not mail arriving.)
+        if tally.added + tally.updated + tally.removed > 0 && !self.history {
             self.state
                 .tracker
                 .track(

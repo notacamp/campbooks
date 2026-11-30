@@ -31,6 +31,9 @@ pub struct ConnectorsConfig {
     /// Notion pages kept in step with Pages
     /// (`CAMPBOOKS_CONNECTORS__NOTION__*`), off by default.
     pub notion: NotionConfig,
+    /// A mailbox's whole history (`CAMPBOOKS_CONNECTORS__HISTORY__*`), on by
+    /// default.
+    pub history: HistoryConfig,
     /// Whether Zoho Calendar is offered (`CAMPBOOKS_CONNECTORS__ZOHO_CALENDAR`,
     /// default off): its adapter is unverified against a live Zoho grant.
     pub zoho_calendar: bool,
@@ -84,6 +87,176 @@ pub struct ZohoMailConfig {
     /// the server.
     #[serde(deserialize_with = "any_text")]
     pub poll_max_seconds: Option<String>,
+}
+
+/// `CAMPBOOKS_CONNECTORS__HISTORY__*`: a mailbox holds its whole history, not
+/// only the live window (`…__BACKFILL_DAYS`, 90 by default)
+/// (campbooks-cloud#433). Once a mailbox has read its live window, a second,
+/// slower pass reads the older mail, newest first: stored, threaded and
+/// searchable, never analysed. It runs below live sync (a lower job
+/// priority, a share of each provider's request budget live sync leaves
+/// free) and stops while the disk is nearly full.
+///
+/// Every setting reads as text and falls back to its default when it is not
+/// usable, with a warning at startup ([`warn_unusable`](Self::warn_unusable)):
+/// a value that makes no sense never stops the server.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HistoryConfig {
+    /// Read the history at all (`…__ENABLED`, default true). Off, mailboxes
+    /// keep only their live window and the progress is not shown.
+    #[serde(deserialize_with = "any_text")]
+    pub enabled: Option<String>,
+    /// How far back the history goes, in days from now (`…__DAYS`). Unset or
+    /// `all`: back to the oldest message. A whole number from 1 to 36500
+    /// limits it.
+    #[serde(deserialize_with = "any_text")]
+    pub days: Option<String>,
+    /// Pages read in one run (`…__PAGES_PER_RUN`, 1 to 100, default 6): a
+    /// page is about fifty messages.
+    #[serde(deserialize_with = "any_text")]
+    pub pages_per_run: Option<String>,
+    /// Seconds between one run of a mailbox's history and the next
+    /// (`…__INTERVAL_SECONDS`, 30 to 86400, default 60; the dispatcher ticks
+    /// every minute).
+    #[serde(deserialize_with = "any_text")]
+    pub interval_seconds: Option<String>,
+    /// The import pauses while less than this many GiB are free on the disk
+    /// that holds the stored mail (`…__MIN_FREE_GIB`, 0 to 100000, default
+    /// 10; 0 turns the guard off), and resumes once a fifth more is free.
+    #[serde(deserialize_with = "any_text")]
+    pub min_free_gib: Option<String>,
+    /// Extra directories whose free space is checked too, separated by
+    /// commas (`…__FREE_SPACE_PATHS`): for a disk the stored mail does not
+    /// show, such as the database's. The stored mail's own directory is
+    /// always checked when it is on local disk (`CAMPBOOKS_BLOBS__PATH`);
+    /// with a bucket there is nothing to check unless this is set.
+    #[serde(deserialize_with = "any_text")]
+    pub free_space_paths: Option<String>,
+}
+
+/// The history settings, read (defaults for what is unset or unusable).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistorySettings {
+    pub enabled: bool,
+    /// `None`: back to the oldest message.
+    pub days: Option<u32>,
+    pub pages_per_run: u32,
+    pub interval_seconds: u32,
+    /// Bytes; 0 is off.
+    pub min_free_bytes: u64,
+    pub free_space_paths: Vec<std::path::PathBuf>,
+}
+
+impl HistoryConfig {
+    const GIB: u64 = 1024 * 1024 * 1024;
+
+    /// A whole number in `range`: the setting, or what is wrong with it
+    /// (`Err(None)` when unset).
+    fn number(
+        value: Option<&str>,
+        range: std::ops::RangeInclusive<u64>,
+    ) -> Result<u64, Option<String>> {
+        let Some(text) = value.map(str::trim) else {
+            return Err(None);
+        };
+        text.parse::<u64>()
+            .ok()
+            .filter(|n| range.contains(n))
+            .ok_or_else(|| Some(text.to_owned()))
+    }
+
+    fn switch(value: Option<&str>) -> Result<bool, Option<String>> {
+        let Some(text) = value.map(str::trim) else {
+            return Err(None);
+        };
+        match text.to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" => Ok(true),
+            "false" | "0" | "no" | "off" => Ok(false),
+            _ => Err(Some(text.to_owned())),
+        }
+    }
+
+    /// The settings, with a note for each one that is set and unusable
+    /// (its variable and what it was set to is never logged: only the name).
+    fn read(&self) -> (HistorySettings, Vec<&'static str>) {
+        let mut unusable = Vec::new();
+        let mut take = |name: &'static str, found: Result<u64, Option<String>>, default: u64| {
+            found.unwrap_or_else(|why| {
+                if why.is_some() {
+                    unusable.push(name);
+                }
+                default
+            })
+        };
+        let pages = take(
+            "PAGES_PER_RUN",
+            Self::number(self.pages_per_run.as_deref(), 1..=100),
+            6,
+        );
+        let interval = take(
+            "INTERVAL_SECONDS",
+            Self::number(self.interval_seconds.as_deref(), 30..=86_400),
+            60,
+        );
+        let gib = take(
+            "MIN_FREE_GIB",
+            Self::number(self.min_free_gib.as_deref(), 0..=100_000),
+            10,
+        );
+        let days = match self.days.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(text) if text.eq_ignore_ascii_case("all") => None,
+            Some(text) => {
+                if let Ok(days) = Self::number(Some(text), 1..=36_500) {
+                    u32::try_from(days).ok()
+                } else {
+                    unusable.push("DAYS");
+                    None
+                }
+            }
+        };
+        let enabled = Self::switch(self.enabled.as_deref()).unwrap_or_else(|why| {
+            if why.is_some() {
+                unusable.push("ENABLED");
+            }
+            true
+        });
+        let free_space_paths = self
+            .free_space_paths
+            .as_deref()
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(std::path::PathBuf::from)
+            .collect();
+        let settings = HistorySettings {
+            enabled,
+            days,
+            pages_per_run: u32::try_from(pages).unwrap_or(6),
+            interval_seconds: u32::try_from(interval).unwrap_or(60),
+            min_free_bytes: gib.saturating_mul(Self::GIB),
+            free_space_paths,
+        };
+        (settings, unusable)
+    }
+
+    /// The settings: each one as set when usable, else its default.
+    pub fn settings(&self) -> HistorySettings {
+        self.read().0
+    }
+
+    /// Say once, at startup, which settings were set to something unusable
+    /// and are left at their defaults.
+    pub fn warn_unusable(&self) {
+        for name in self.read().1 {
+            tracing::warn!(
+                "CAMPBOOKS_CONNECTORS__HISTORY__{name} is not usable: using its default \
+                 (see deploy/.env.example)"
+            );
+        }
+    }
 }
 
 /// `CAMPBOOKS_CONNECTORS__CALENDAR__*`.
@@ -650,6 +823,7 @@ impl Default for ConnectorsConfig {
             calendar: CalendarConfig::default(),
             microsoft: MicrosoftMailConfig::default(),
             notion: NotionConfig::default(),
+            history: HistoryConfig::default(),
             zoho_calendar: false,
             failing_after: 5,
             batch_retention_days: 7,

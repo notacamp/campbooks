@@ -48,6 +48,11 @@ pub struct MessageChangeBatch {
     /// it was connected, whose streams are never mirrored to the provider.
     #[serde(default, skip_serializing_if = "is_false")]
     pub backfill: bool,
+    /// Read by the inbox's history import: mail received before its live
+    /// window. Stored, threaded and searchable, never analysed, extracted
+    /// from or raised as a need (every message it adds is `historical`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub history: bool,
     /// The changes, applied in this order.
     pub changes: Vec<MessageChange>,
 }

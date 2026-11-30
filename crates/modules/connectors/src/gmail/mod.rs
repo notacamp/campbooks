@@ -69,6 +69,28 @@ impl Cursor {
     }
 }
 
+/// Where a mailbox's history import is in Gmail's listing (the
+/// `history_imports.position` column).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Position {
+    /// The page of `messages.list` in progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_token: Option<String>,
+}
+
+impl Position {
+    /// As stored.
+    pub fn value(&self) -> serde_json::Value {
+        serde_json::to_value(self).unwrap_or_default()
+    }
+
+    /// Read from what is stored (a position that does not parse starts the
+    /// listing again).
+    pub fn from_value(value: &serde_json::Value) -> Self {
+        serde_json::from_value(value.clone()).unwrap_or_default()
+    }
+}
+
 /// What one run read.
 #[derive(Debug, Clone)]
 pub struct Page {

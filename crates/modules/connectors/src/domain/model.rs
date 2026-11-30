@@ -283,6 +283,11 @@ pub struct StreamView {
     pub last_change_at: Option<DateTime<Utc>>,
     /// When it is next due.
     pub next_sync_at: Option<DateTime<Utc>>,
+    /// Where the import of the mailbox's older mail is (`messages`): shown
+    /// while it reads, waits or has just finished, and left out when the
+    /// instance does not read history
+    /// (`CAMPBOOKS_CONNECTORS__HISTORY__ENABLED`).
+    pub history: Option<super::history::HistoryView>,
 }
 
 /// The path of one connection:

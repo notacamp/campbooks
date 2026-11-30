@@ -99,10 +99,23 @@ pub async fn view(
         .await?
         .into_iter()
         .collect();
+    let ids: Vec<StreamId> = rows.iter().map(|row| row.id).collect();
+    let history: std::collections::HashMap<StreamId, super::history::HistoryView> =
+        if deps.config.history.settings().enabled && super::history::supported(connection.provider)
+        {
+            super::history::load_many(&mut *conn, &ids)
+                .await?
+                .into_iter()
+                .map(|import| (import.stream_id, import.view()))
+                .collect()
+        } else {
+            std::collections::HashMap::new()
+        };
     let streams = rows
         .into_iter()
         .map(|row| {
             Ok(StreamView {
+                history: history.get(&row.id).cloned(),
                 capability: Capability::parse(&row.capability)?,
                 inbox_id: row.inbox_id,
                 address: row.address,

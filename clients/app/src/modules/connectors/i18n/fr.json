@@ -38,7 +38,16 @@
     "checking": "Vérification de votre adresse…",
     "unverified": "Nous n’avons pas pu vérifier cette adresse : l’envoi reste désactivé",
     "retry": "Réessayer",
-    "retryLabel": "Vérifier {{address}} à nouveau"
+    "retryLabel": "Vérifier {{address}} à nouveau",
+    "history": {
+      "pending": "Le courrier plus ancien vient ensuite",
+      "reading": "Lecture du courrier plus ancien…",
+      "progress_one": "Lecture du courrier plus ancien… {{formatted}} message pour l’instant, jusqu’à {{date}}",
+      "progress_other": "Lecture du courrier plus ancien… {{formatted}} messages pour l’instant, jusqu’à {{date}}",
+      "paused": "Le courrier plus ancien est en pause : le disque est presque plein. La lecture reprend seule dès qu’il y a de la place.",
+      "done": "Tout le courrier plus ancien est ici, jusqu’à {{date}}",
+      "none": "Il n’y a pas de courrier plus ancien à lire"
+    }
   },
   "health": {
     "ok": "Synchronisation en cours",

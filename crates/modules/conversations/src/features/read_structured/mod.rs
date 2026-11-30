@@ -71,7 +71,8 @@ struct Loaded {
 }
 
 /// The message, if it can be read: inbound, in the inbox, not in spam or the
-/// trash, with what is stored for it.
+/// trash, not read from the mailbox's history (campbooks-cloud#433), with
+/// what is stored for it.
 const LOAD: &str = "SELECT m.sender, m.headers, m.bodies, m.conversation_id, m.inbox_id, m.sent_at, \
             EXISTS (SELECT 1 FROM conversations.message_reads r \
                      WHERE r.message_id = m.id AND r.layer = 'structured') AS read, \
@@ -80,7 +81,8 @@ const LOAD: &str = "SELECT m.sender, m.headers, m.bodies, m.conversation_id, m.i
                        AND d.value = 'true'::jsonb) AS suspicious \
        FROM conversations.messages m \
        JOIN conversations.inboxes i ON i.id = m.inbox_id AND i.detached_at IS NULL \
-      WHERE m.id = $1 AND m.direction = 'inbound' AND NOT m.in_spam AND NOT m.in_trash";
+      WHERE m.id = $1 AND m.direction = 'inbound' AND NOT m.in_spam AND NOT m.in_trash \
+        AND NOT m.historical";
 
 /// The calendar parts of a message: the media types a calendar travels as.
 const CALENDARS: &str = "SELECT blob FROM conversations.attachments \

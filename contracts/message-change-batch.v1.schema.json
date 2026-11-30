@@ -10,6 +10,7 @@
     "version": { "const": 1 },
     "inbox": { "$ref": "#/$defs/uuid", "description": "The conversations inbox the batch is for." },
     "backfill": { "type": "boolean", "description": "Read by the stream's first sync (its backfill): mail the inbox held before it was connected. The streams of its messages are never mirrored to the provider. Absent means false." },
+    "history": { "type": "boolean", "description": "Read by the stream's history import: mail received before the stream's live window. It is stored, threaded and searchable, never analysed, extracted from, raised as a need or put on Home, and (like a backfill) its streams are never mirrored to the provider. Absent means false." },
     "changes": {
       "type": "array",
       "description": "Applied in this order.",

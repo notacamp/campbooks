@@ -94,6 +94,47 @@ describe("MailboxesPage", () => {
     expect(within(sofia).queryByRole("button", { name: /^Reconnect/u })).toBeNull();
   });
 
+  it("shows where the reading of a mailbox's older mail is (campbooks-cloud#433)", async () => {
+    const stream = (history: unknown) => ({
+      capability: "messages",
+      inbox_id: null,
+      address: null,
+      phase: "incremental",
+      health_reason: null,
+      paused: false,
+      last_synced_at: null,
+      last_change_at: null,
+      next_sync_at: null,
+      history,
+    });
+    const reading = {
+      state: "running",
+      paused_for: null,
+      messages_read: 4200,
+      oldest_at: "2023-05-20T10:00:00Z",
+      started_at: "2026-11-30T10:00:00Z",
+      finished_at: null,
+    };
+    api([
+      { ...CONNECTION, streams: [stream(reading)] },
+      {
+        ...SHARED_CONNECTION,
+        streams: [stream({ ...reading, state: "paused", paused_for: "low_disk" })],
+      },
+      // Not read for this provider yet: nothing to say.
+      { ...ZOHO_CONNECTION, health: "ok", streams: [stream(null)] },
+    ]);
+    renderPage();
+
+    expect(
+      within(await row(0)).getByText("Reading older mail… 4,200 messages so far, back to May 2023"),
+    ).toBeVisible();
+    expect(
+      within(await row(1)).getByText(/^Older mail is paused: the disk is nearly full/u),
+    ).toBeVisible();
+    expect(within(await row(2)).queryByText(/older mail/iu)).toBeNull();
+  });
+
   it("names the colleague who must sign in again", async () => {
     api([{ ...SOFIA_CONNECTION, health: "needs_reauth" }]);
     renderPage();

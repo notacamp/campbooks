@@ -19,6 +19,7 @@ hickory-resolver.workspace = true
 lettre.workspace = true
 mail-builder.workspace = true
 mail-parser.workspace = true
+nix.workspace = true
 reqwest.workspace = true
 secrecy.workspace = true
 serde.workspace = true

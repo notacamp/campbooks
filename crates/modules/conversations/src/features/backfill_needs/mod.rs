@@ -107,7 +107,7 @@ const MOVES_UNASKED: &str = "SELECT newest.id FROM ( \
          SELECT DISTINCT ON (m.conversation_id) m.id, m.conversation_id, m.sent_at \
            FROM conversations.messages m \
           WHERE m.conversation_id = ANY($1) AND m.direction = 'inbound' \
-            AND NOT m.in_spam AND NOT m.in_trash \
+            AND NOT m.in_spam AND NOT m.in_trash AND NOT m.historical \
           ORDER BY m.conversation_id, m.sent_at DESC, m.id DESC) newest \
       WHERE newest.sent_at >= $2 \
         AND NOT EXISTS (SELECT 1 FROM conversations.needs n \
@@ -509,12 +509,14 @@ impl BackfillNeeds {
             .filter(|q| !is_tolerant(&q.id))
             .map(|q| q.id)
             .collect();
-        let unanswered = sqlx::query_scalar!(
-            r#"SELECT newest.id AS "id!: MessageId"
+        // Mail read from the mailbox's history is never asked
+        // (campbooks-cloud#433).
+        let unanswered: Vec<MessageId> = sqlx::query_scalar(
+            r"SELECT newest.id
                  FROM (SELECT DISTINCT ON (m.conversation_id) m.id, m.sent_at
                          FROM conversations.messages m
                         WHERE m.conversation_id = ANY($1) AND m.direction = 'inbound'
-                          AND NOT m.in_spam AND NOT m.in_trash
+                          AND NOT m.in_spam AND NOT m.in_trash AND NOT m.historical
                         ORDER BY m.conversation_id, m.sent_at DESC, m.id DESC) newest
                 WHERE newest.sent_at >= $2
                   AND EXISTS (SELECT 1 FROM unnest($3::text[]) q (id)
@@ -522,11 +524,11 @@ impl BackfillNeeds {
                                      SELECT 1 FROM conversations.decisions d
                                       WHERE d.message_id = newest.id AND d.source = 'model'
                                         AND d.model_version LIKE 'checked:%'
-                                        AND d.question = q.id))"#,
-            conversations as &[ConversationId],
-            since,
-            &questions,
+                                        AND d.question = q.id))",
         )
+        .bind(conversations)
+        .bind(since)
+        .bind(&questions)
         .fetch_all(&mut **tx)
         .await?;
         // Whose move it is, for mail that needs nothing yet: within the

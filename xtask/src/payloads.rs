@@ -295,6 +295,16 @@ pub const JOB_PAYLOAD_FIELDS: &[(&str, &str, &str)] = &[
         "a flag: stop retrying",
     ),
     (
+        "connectors.dispatch_due",
+        "history",
+        "a flag: also start the history imports that are due",
+    ),
+    (
+        "connectors.read_history",
+        "stream",
+        "the stream's id (a UUID)",
+    ),
+    (
         "connectors.sync_stream",
         "stream",
         "the stream's id (a UUID)",
@@ -629,6 +639,18 @@ pub const JOB_ERROR_VALUES: &[(&str, &str, usize, &str)] = &[
         1,
         "why Zoho could not say whether an attempt was sent: a provider failure (as for \
          `ProviderError`) or the code's own wording",
+    ),
+    (
+        "crates/modules/connectors/src/features/sync_stream/history.rs",
+        "other.to_string()",
+        1,
+        READ_ERROR,
+    ),
+    (
+        "crates/modules/connectors/src/features/sync_stream/history.rs",
+        "redact::json(&e)",
+        1,
+        REDACTED_JSON,
     ),
     (
         "crates/modules/connectors/src/features/sync_stream/mod.rs",

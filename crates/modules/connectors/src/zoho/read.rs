@@ -52,7 +52,7 @@ use crate::{
         model::{Phase, StreamId},
         outbound,
     },
-    mail::{self, Fetched, Flags, IndexOp, ReadError, apply_flags},
+    mail::{self, Fetched, Flags, HistoryPage, IndexOp, ReadError, apply_flags},
     provider::ProviderError,
 };
 
@@ -201,6 +201,31 @@ impl Cursor {
             .iter()
             .find(|f| f.id == folder)
             .map_or(FolderKind::Untracked, |f| f.kind)
+    }
+}
+
+/// Where a mailbox's history import is in Zoho's folder listings (the
+/// `history_imports.position` column): the folders as the import found them,
+/// and the listing in progress.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryPosition {
+    /// The folders read, as of the import's start.
+    #[serde(default)]
+    pub folders: Vec<TrackedFolder>,
+    /// The listing in progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk: Option<Walk>,
+}
+
+impl HistoryPosition {
+    /// As stored.
+    pub fn value(&self) -> serde_json::Value {
+        serde_json::to_value(self).unwrap_or_default()
+    }
+
+    /// Read from what is stored (one that does not parse starts again).
+    pub fn from_value(value: &serde_json::Value) -> Self {
+        serde_json::from_value(value.clone()).unwrap_or_default()
     }
 }
 
@@ -427,6 +452,9 @@ pub struct Reader<'a> {
     /// The account's label names, when the grant has the labels scope;
     /// `None` reads no labels and no stream.
     pub labels: Option<&'a LabelCache>,
+    /// The messages stored are the mailbox's history: their raw bytes are
+    /// not kept (campbooks-cloud#433).
+    pub history: bool,
 }
 
 /// An indexed message.
@@ -934,6 +962,103 @@ impl Reader<'_> {
         })
     }
 
+    /// One listing of the mailbox's history (campbooks-cloud#433): a page of
+    /// the folder the import is in, newest first, the mail received before
+    /// `edge` (and after `floor`, when the import is limited) that the
+    /// stream does not hold, stored without its raw bytes. A listing with
+    /// more new mail than one run downloads is read again next run, the
+    /// stored part known by then.
+    pub async fn read_history(
+        &self,
+        position: &HistoryPosition,
+        edge: DateTime<Utc>,
+        floor: Option<DateTime<Utc>>,
+    ) -> Result<HistoryPage, ReadError> {
+        let mut position = position.clone();
+        let walk = match position.walk {
+            Some(walk) if !position.folders.is_empty() => walk,
+            _ => {
+                position.folders = self.tracked_folders().await?;
+                Walk {
+                    folder: 0,
+                    start: 1,
+                }
+            }
+        };
+        let Some(folder) = position.folders.get(walk.folder).cloned() else {
+            position.walk = Some(walk);
+            return Ok(HistoryPage {
+                position: position.value(),
+                done: true,
+                ..HistoryPage::default()
+            });
+        };
+        let listed = match self.mail.list(&folder.id, walk.start, WALK_PAGE).await {
+            Ok(listed) => listed,
+            // The folder went away since the import started.
+            Err(ProviderError::NotFound) => Vec::new(),
+            Err(other) => return Err(other.into()),
+        };
+        let (edge_ms, floor_ms) = (
+            edge.timestamp_millis(),
+            floor.map(|floor| floor.timestamp_millis()),
+        );
+        let reached_end = u32::try_from(listed.len()).unwrap_or(u32::MAX) < WALK_PAGE
+            || listed
+                .iter()
+                .any(|m| m.received_time.zip(floor_ms).is_some_and(|(t, f)| t < f));
+        let mut older: Vec<(Listed, FolderKind)> = listed
+            .into_iter()
+            .filter(|m| {
+                m.received_time
+                    .is_none_or(|t| t < edge_ms && floor_ms.is_none_or(|f| t >= f))
+            })
+            .map(|m| (m, folder.kind))
+            .collect();
+        let ids: Vec<String> = older.iter().map(|(m, _)| m.message_id.clone()).collect();
+        let held = self.indexed(&ids).await?;
+        older.retain(|(m, _)| !held.contains_key(&m.message_id));
+        let mut cursor = Cursor::default();
+        let mut out = Out::default();
+        let complete = self
+            .process(&older, 0, false, &mut cursor, &mut out)
+            .await?;
+        if !complete {
+            position.walk = Some(walk);
+            return Ok(HistoryPage {
+                changes: out.changes,
+                index: out.index,
+                position: position.value(),
+                ..HistoryPage::default()
+            });
+        }
+        let (next, done) = if reached_end {
+            (
+                Walk {
+                    folder: walk.folder + 1,
+                    start: 1,
+                },
+                walk.folder + 1 >= position.folders.len(),
+            )
+        } else {
+            (
+                Walk {
+                    folder: walk.folder,
+                    start: walk.start + WALK_PAGE,
+                },
+                false,
+            )
+        };
+        position.walk = Some(next);
+        Ok(HistoryPage {
+            changes: out.changes,
+            index: out.index,
+            position: position.value(),
+            done,
+            ..HistoryPage::default()
+        })
+    }
+
     /// An incremental run: the newest page of every tracked folder.
     async fn head(&self) -> Result<Page, ReadError> {
         let mut cursor = self.cursor.clone();
@@ -1168,7 +1293,7 @@ impl Reader<'_> {
                 .received_time
                 .and_then(DateTime::from_timestamp_millis)
                 .unwrap_or(self.now);
-            let (stored, op) = mail::store_message(
+            let (stored, op) = mail::store_message_as(
                 self.blobs,
                 &self.workspace_key(),
                 Fetched {
@@ -1181,6 +1306,7 @@ impl Reader<'_> {
                     receiver: mail::Receiver::Zoho,
                 },
                 generation,
+                self.history,
             )
             .await?;
             out.changes.push(MessageChange::Upsert {

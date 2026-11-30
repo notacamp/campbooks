@@ -38,7 +38,16 @@
     "checking": "A verificar o seu endereço…",
     "unverified": "Não conseguimos verificar este endereço: o envio continua desligado",
     "retry": "Tentar de novo",
-    "retryLabel": "Verificar {{address}} de novo"
+    "retryLabel": "Verificar {{address}} de novo",
+    "history": {
+      "pending": "O correio mais antigo vem a seguir",
+      "reading": "A ler o correio mais antigo…",
+      "progress_one": "A ler o correio mais antigo… {{formatted}} mensagem até agora, até {{date}}",
+      "progress_other": "A ler o correio mais antigo… {{formatted}} mensagens até agora, até {{date}}",
+      "paused": "O correio mais antigo está em pausa: o disco está quase cheio. Continua sozinho quando houver espaço.",
+      "done": "Todo o correio mais antigo está aqui, até {{date}}",
+      "none": "Não há correio mais antigo para ler"
+    }
   },
   "health": {
     "ok": "A sincronizar",
