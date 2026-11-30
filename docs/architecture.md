@@ -270,9 +270,9 @@ prefixed by the module whose router serves it (and unique), a complete
 `mutates` matching the method (POST/PUT/PATCH/DELETE vs GET/HEAD), and an
 `undo` naming an existing mutating operation. An operation that opts MCP in
 must also be low-risk, a `{workspace_id}` route answering JSON, never
-`secret_once`, never need `identity:*`, `workspaces:write`, `workspaces:admin`
-or `admin:access`, and, when it changes data, name an MCP undo or be the undo
-of one.
+`secret_once`, need only MCP scopes (`kernel::operations::MCP_SCOPES`, an
+allowlist), name each input once, and, when it changes data, name an MCP
+undo or be a reversal `cargo xtask arch` lists with its reason.
 
 **Calling an operation from inside.** Automation, the assistant and MCP
 agents run built-in behaviour with `kernel::operations::invoke(&state, Invocation)`:

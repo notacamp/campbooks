@@ -17,16 +17,12 @@ use campbooks_kernel::{
 };
 use serde_json::{Map, Value, json};
 
-/// Scopes no tool may require (`identity:*` is any identity scope): an agent
-/// never manages a person's account, a workspace, its apps or the instance,
-/// whatever its token holds. `cargo xtask arch` refuses `x-campbooks.mcp`
-/// on such an operation too.
-pub const REFUSED_SCOPES: [&str; 4] = [
-    "identity:*",
-    "workspaces:write",
-    "workspaces:admin",
-    "admin:access",
-];
+/// The scopes a tool may require: the kernel's allowlist
+/// ([`MCP_SCOPES`](campbooks_kernel::operations::MCP_SCOPES)), which `cargo
+/// xtask arch` holds the catalogue to. A tool requiring any other scope
+/// (`identity:*`, `workspaces:write`, `admin:access`, one added later) is
+/// never served, whatever a token holds.
+pub use campbooks_kernel::operations::MCP_SCOPES as ALLOWED_SCOPES;
 
 /// The longest tool name agents accept (`^[a-zA-Z0-9_-]{1,64}$`).
 const MAX_NAME: usize = 64;
@@ -37,14 +33,9 @@ const COMPONENT: &str = "#/components/schemas/";
 /// The prefix of the same reference inside a tool's input schema.
 const DEFS: &str = "#/$defs/";
 
-/// Whether `scope` is one no tool may require.
-pub fn refused(scope: &str) -> bool {
-    REFUSED_SCOPES.iter().any(|refused| {
-        scope == *refused
-            || refused
-                .strip_suffix('*')
-                .is_some_and(|prefix| scope.starts_with(prefix))
-    })
+/// Whether `scope` is one a tool may require.
+pub fn allowed(scope: &str) -> bool {
+    ALLOWED_SCOPES.contains(&scope)
 }
 
 /// The tool name of an operation: its id with `.` as `_`.
@@ -72,12 +63,14 @@ pub struct Tool {
 }
 
 impl Tool {
-    /// Whether `principal`'s token holds every scope the tool needs (none of
-    /// them refused).
+    /// Whether `principal`'s token holds every scope the tool needs, each
+    /// one an MCP scope.
     pub fn allowed(&self, principal: &Principal) -> bool {
-        self.scopes
-            .iter()
-            .all(|scope| !refused(scope) && principal.has_scope(scope))
+        !self.scopes.is_empty()
+            && self
+                .scopes
+                .iter()
+                .all(|scope| allowed(scope) && principal.has_scope(scope))
     }
 }
 
@@ -152,8 +145,11 @@ fn tool(
         .meta
         .as_ref()
         .ok_or_else(|| "no x-campbooks".to_owned())?;
-    if let Some(scope) = operation.scopes.iter().find(|scope| refused(scope)) {
-        return Err(format!("it requires `{scope}`, which no agent may use"));
+    if operation.scopes.is_empty() {
+        return Err("it requires no scope".to_owned());
+    }
+    if let Some(scope) = operation.scopes.iter().find(|scope| !allowed(scope)) {
+        return Err(format!("it requires `{scope}`, which is not an MCP scope"));
     }
     let name = tool_name(&operation.id);
     if name.is_empty()
@@ -500,7 +496,8 @@ mod tests {
         } else {
             assert!(description.ends_with("Reads only."), "{at}: {description}");
         }
-        assert!(!tool.scopes.iter().any(|scope| refused(scope)), "{at}");
+        assert!(!tool.scopes.is_empty(), "{at}: a tool needs a scope");
+        assert!(tool.scopes.iter().all(|scope| allowed(scope)), "{at}");
         let operation = catalogue.get(&tool.operation).unwrap();
         for param in operation
             .path_params()
@@ -583,49 +580,65 @@ mod tests {
     }
 
     /// Defence in depth: even an operation opting MCP in and a token holding
-    /// the scope never make a tool of account, workspace, app or instance
-    /// management.
+    /// the scope never make a tool of a scope outside the allowlist
+    /// (account, workspace, app, connection or instance management, or a
+    /// scope added later), nor of an operation needing no scope.
     #[test]
-    fn no_tool_requires_a_refused_scope_whatever_the_token_holds() {
+    fn only_mcp_scopes_make_tools_whatever_the_token_holds() {
         let meta = json!({"mutates": false, "automation": false, "assistant": true,
             "mcp": true, "risk": "low", "records": []});
-        let spec = json!({"paths": {
-            "/api/v1/w/{workspace_id}/a": {"get": {"operationId": "identity.list_clients",
-                "summary": "A.", "security": [{"bearer": ["identity:clients"]}], "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/b": {"get": {"operationId": "workspaces.rename",
-                "summary": "B.", "security": [{"bearer": ["workspaces:write"]}], "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/c": {"get": {"operationId": "workspaces.members",
-                "summary": "C.", "security": [{"bearer": ["workspaces:admin"]}], "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/d": {"get": {"operationId": "admin.overview",
-                "summary": "D.", "security": [{"bearer": ["admin:access"]}], "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/e": {"get": {"operationId": "tasks.list",
-                "summary": "E.", "security": [{"bearer": ["tasks:read"]}], "x-campbooks": meta}},
-        }});
+        let op = |id: &str, scopes: Value| {
+            json!({"get": {"operationId": id, "summary": "A read.",
+                "security": [{"bearer": scopes}], "x-campbooks": meta}})
+        };
+        let mut paths = serde_json::Map::new();
+        let refused = [
+            ("identity.list_clients", "identity:clients"),
+            ("workspaces.rename", "workspaces:write"),
+            ("workspaces.members", "workspaces:admin"),
+            ("admin.overview", "admin:access"),
+            ("connectors.remove", "connectors:write"),
+            ("assistant.teach", "assistant:write"),
+            ("invoices.list", "invoices:read"),
+        ];
+        for (i, (id, scope)) in refused.iter().enumerate() {
+            paths.insert(
+                format!("/api/v1/w/{{workspace_id}}/r{i}"),
+                op(id, json!([scope])),
+            );
+        }
+        paths.insert(
+            "/api/v1/w/{workspace_id}/both".to_owned(),
+            op("tasks.both", json!(["tasks:read", "system:read"])),
+        );
+        paths.insert(
+            "/api/v1/w/{workspace_id}/none".to_owned(),
+            json!({"get": {"operationId": "tasks.none", "summary": "A read.",
+                "security": [], "x-campbooks": meta}}),
+        );
+        paths.insert(
+            "/api/v1/w/{workspace_id}/ok".to_owned(),
+            op("tasks.list", json!(["tasks:read"])),
+        );
+        let spec = json!({"paths": paths});
         let (tools, skipped) = Tools::build(&Catalogue::from_json(&spec), &spec);
         assert_eq!(tools.len(), 1, "{skipped:#?}");
-        assert_eq!(skipped.len(), 4, "{skipped:#?}");
-        let everything = principal(&[
-            "identity:clients",
-            "workspaces:write",
-            "workspaces:admin",
-            "admin:access",
-            "tasks:read",
-        ]);
-        let names: Vec<&str> = tools
-            .allowed(&everything)
-            .map(|t| t.name.as_str())
-            .collect();
+        assert_eq!(skipped.len(), refused.len() + 2, "{skipped:#?}");
+        let mut everything: Vec<&str> = refused.iter().map(|(_, scope)| *scope).collect();
+        everything.extend(["tasks:read", "system:read"]);
+        let holder = principal(&everything);
+        let names: Vec<&str> = tools.allowed(&holder).map(|t| t.name.as_str()).collect();
         assert_eq!(names, ["tasks_list"]);
         for scope in [
             "identity:read",
-            "identity:write",
             "workspaces:admin",
-            "admin:access",
+            "connectors:write",
+            "x:read",
         ] {
-            assert!(refused(scope), "{scope}");
+            assert!(!allowed(scope), "{scope}");
         }
         for scope in ["workspaces:read", "tasks:write", "conversations:send"] {
-            assert!(!refused(scope), "{scope}");
+            assert!(allowed(scope), "{scope}");
         }
     }
 
@@ -700,20 +713,20 @@ mod tests {
             "mcp": true, "risk": "low", "records": []});
         let body = |schema: Value| json!({"content": {"application/json": {"schema": schema}}});
         let spec = json!({"paths": {
-            "/api/v1/w/{workspace_id}/a/{id}": {"post": {"operationId": "pages.a",
+            "/api/v1/w/{workspace_id}/a/{id}": {"post": {"operationId": "pages.a", "security": [{"bearer": ["pages:write"]}],
                 "parameters": [{"name": "id", "in": "path", "required": true, "schema": {}}],
                 "requestBody": body(json!({"type": "object", "properties": {"id": {}}})),
                 "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/b": {"post": {"operationId": "pages.b",
+            "/api/v1/w/{workspace_id}/b": {"post": {"operationId": "pages.b", "security": [{"bearer": ["pages:write"]}],
                 "requestBody": body(json!({"type": "array", "items": {}})),
                 "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/c": {"post": {"operationId": "pages.c",
+            "/api/v1/w/{workspace_id}/c": {"post": {"operationId": "pages.c", "security": [{"bearer": ["pages:write"]}],
                 "requestBody": {"content": {"text/plain": {}}},
                 "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/d": {"post": {"operationId": "pages.d",
+            "/api/v1/w/{workspace_id}/d": {"post": {"operationId": "pages.d", "security": [{"bearer": ["pages:write"]}],
                 "parameters": [{"name": "x", "in": "header", "schema": {}}],
                 "x-campbooks": meta}},
-            "/api/v1/w/{workspace_id}/e": {"post": {"operationId": "pages.e",
+            "/api/v1/w/{workspace_id}/e": {"post": {"operationId": "pages.e", "security": [{"bearer": ["pages:write"]}],
                 "requestBody": body(json!({"$ref": "#/components/schemas/Missing"})),
                 "x-campbooks": meta}},
         }});

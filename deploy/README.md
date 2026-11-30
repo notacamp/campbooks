@@ -749,7 +749,8 @@ signs in through the built-in sign-in, and a person allows it in **one workspace
 consent screen. It can then read (conversations, tasks, the calendar, pages, what needs
 the person, search) and make changes that can be taken back (archive, label, tasks,
 drafts, events); each change's result names the tool that undoes it. It never sends mail,
-removes anything for good (apart from discarding a draft), or changes who is in a workspace: those stay the person's own requests.
+answers an invitation, reports spam or otherwise reaches other people, discards only the
+drafts it wrote, and never changes who is in a workspace: those stay the person's own requests.
 It sees exactly what the scopes the person allowed would show it over the API, in that
 workspace only.
 

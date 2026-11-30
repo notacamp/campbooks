@@ -79,8 +79,10 @@ or changes data (and with which tool to undo it), with annotations
 workspace (required), its query parameters (required as declared) and its
 JSON body's properties (required as the body declares), every referenced
 component copied into `$defs`. A token SHALL see and call only the tools
-whose scopes it holds, and never a tool requiring `identity:*`,
-`workspaces:write`, `workspaces:admin` or `admin:access`, whatever it holds.
+whose scopes it holds, and never a tool requiring a scope outside the MCP
+scopes (the kernel's allowlist: `identity:*`, `workspaces:write`,
+`admin:access`, `connectors:write` and any later scope are outside it) or
+requiring none, whatever it holds.
 
 #### Scenario: Listing with some scopes
 - **WHEN** an agent holding `conversations:read`, `conversations:write`, `tasks:read` and `tasks:write` lists its tools
@@ -113,6 +115,10 @@ status and the duration, never its arguments or result.
 #### Scenario: Another workspace's record
 - **WHEN** an agent allowed in Home calls `tasks_get` with the id of a task in Work
 - **THEN** the result is an error saying 404, as for a task that does not exist
+
+#### Scenario: A guard of the operation
+- **WHEN** an agent calls `conversations_delete_draft` on a draft the person wrote
+- **THEN** the result is an error naming 409 and `draft_not_the_agents`, and the draft stays; a draft the agent made with `conversations_create_draft` is discarded
 
 #### Scenario: Naming a workspace
 - **WHEN** an agent calls `tasks_list` with a `workspace_id` argument

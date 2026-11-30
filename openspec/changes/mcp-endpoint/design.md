@@ -15,7 +15,7 @@ workspace on the consent screen, and their tokens carry `workspace_id`.
 ### 1. The caller and the opt-ins
 
 `Caller::Mcp`, the `x-campbooks.mcp` flag, its rules in `cargo xtask arch`,
-the rate-limit bucket, the `agent` actor and the 71 operations that opt in
+the rate-limit bucket, the `agent` actor and the 62 operations that opt in
 are the previous change, `mcp-tool-catalogue` (its design lists the tools).
 This change serves them.
 
@@ -116,7 +116,16 @@ exactly the power of its operation over the API for the same scopes: the MCP
 server adds no capability of its own, only a narrower set (MCP operations
 only). That is what keeps one consent safe for both resources: a person who
 allows an agent `tasks:write` for `/mcp` allows no more than the same scope
-over the API would.
+over the API would. The scopes a tool may need are the kernel's allowlist,
+`kernel::operations::MCP_SCOPES`, one source of truth for `cargo xtask arch`
+(which refuses `x-campbooks.mcp` on an operation needing another) and for
+the server (which builds no tool needing another, whatever a token holds,
+nor one needing no scope).
+
+The handlers' own refusals of agents (`mcp-tool-catalogue`: a draft the
+member wrote, a rule no longer proposed, an event other people are on)
+answer 409 problems; `tools/call` returns them as `isError: true` results
+carrying their localized detail and code, so the agent reads why.
 
 ### Data, events, AI
 
@@ -159,5 +168,5 @@ handler).
 
 ## The tools
 
-The 71 tools are the operations that opt MCP in; the list, with each one's
+The 62 tools are the operations that opt MCP in; the list, with each one's
 kind and undo, is in `mcp-tool-catalogue`'s design.

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgPool, types::Uuid};
 
 use crate::identity_tests::{
     Browser, ORIGIN, Reply, create_workspace, sign_up_through_bff, step, world, world_with,
@@ -15,8 +15,9 @@ use crate::identity_tests::{
 
 /// The agent's loopback callback.
 const CALLBACK: &str = "http://127.0.0.1:33420/callback";
-/// What the agent asks for: no `conversations:send`.
-const SCOPE: &str = "conversations:read conversations:write tasks:read tasks:write offline_access";
+/// What the agent asks for: no `schedule:*`.
+const SCOPE: &str = "conversations:read conversations:write conversations:send tasks:read \
+                     tasks:write offline_access";
 
 /// Every log line written while a test runs.
 #[derive(Clone, Default)]
@@ -275,6 +276,8 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
     for present in [
         "conversations_list",
         "conversations_archive",
+        "conversations_create_draft",
+        "conversations_delete_draft",
         "tasks_create",
         "tasks_not_needed",
     ] {
@@ -283,7 +286,7 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
     for absent in [
         "conversations_send_draft",
         "workspaces_delete",
-        "conversations_create_draft",
+        "conversations_report_spam",
         "schedule_list_events",
     ] {
         assert!(!names.iter().any(|n| n == absent), "{absent}: {names:?}");
@@ -347,6 +350,59 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
     assert_eq!(smuggled["isError"], true, "{smuggled}");
     step("tasks_get of Work's task -> isError 404; a workspace_id argument -> refused");
 
+    // Drafts: the agent discards its own, never Ana's.
+    let ana: Uuid = sqlx::query_scalar(
+        "SELECT user_id FROM workspaces.members WHERE workspace_id = $1::uuid",
+    )
+    .bind(&home)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let inbox = campbooks_conversations::dev::create_inbox(
+        &campbooks_kernel::testing::state(db.clone()),
+        home.parse().unwrap(),
+        "ana@example.com",
+        &[(
+            campbooks_kernel::tenancy::UserId::from_uuid(ana),
+            campbooks_conversations::model::InboxRole::Manager,
+        )],
+    )
+    .await
+    .unwrap();
+    let drafted = agent
+        .call(
+            "conversations_create_draft",
+            json!({ "kind": "new", "inbox_id": inbox, "body": "Draft from the agent." }),
+        )
+        .await;
+    assert_eq!(drafted["isError"], false, "{drafted}");
+    assert_eq!(drafted["_meta"]["campbooks/undo"], "conversations_delete_draft");
+    let draft = drafted["structuredContent"]["id"].as_str().unwrap().to_owned();
+    let discarded = agent
+        .call("conversations_delete_draft", json!({ "draft_id": draft }))
+        .await;
+    assert_eq!(discarded["isError"], false, "{discarded}");
+    let anas = browser
+        .send(
+            Method::POST,
+            &format!("/bff/api/v1/w/{home}/drafts"),
+            Some(json!({ "kind": "new", "inbox_id": inbox, "body": "Ana's own." })),
+        )
+        .await;
+    assert_eq!(anas.status, StatusCode::CREATED, "{}", anas.body);
+    let anas = anas.json()["id"].as_str().unwrap().to_owned();
+    let refused = agent
+        .call("conversations_delete_draft", json!({ "draft_id": anas }))
+        .await;
+    assert_eq!(refused["isError"], true, "{refused}");
+    let said = text_of(&refused);
+    assert!(said.contains("409") && said.contains("draft_not_the_agents"), "{said}");
+    let kept = browser
+        .get(&format!("/bff/api/v1/w/{home}/drafts/{anas}"))
+        .await;
+    assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
+    step("conversations_create_draft then _delete_draft -> discarded; on Ana's draft -> isError 409 draft_not_the_agents, kept");
+
     // A tool its scopes do not allow, or none at all: invalid params.
     for tool in [
         "conversations_create_draft",
@@ -358,7 +414,7 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
             .await;
         assert_eq!(refused["error"]["code"], -32_602, "{tool}: {refused}");
     }
-    step("tools/call conversations_create_draft (no conversations:send) -> -32602");
+    step("tools/call schedule_list_events (no schedule:read), conversations_send_draft -> -32602");
 
     // Tokens of one resource are not the other's.
     let in_api = outside
