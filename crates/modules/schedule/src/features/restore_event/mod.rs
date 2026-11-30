@@ -47,6 +47,7 @@ pub struct Restore {
         .undo("schedule.delete_event")
         .automation()
         .assistant()
+        .mcp()
         .records(["schedule.event"]).access("schedule.event", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -84,6 +85,7 @@ pub async fn handler(
     if row.deleted_at.is_none() || row.undo_token != Some(token) {
         return Err(invalid());
     }
+    ops::agents_keep_off_shared(&mut tx, workspace.invoked_by, path.event_id).await?;
     let calendar = calendar_of(&mut tx, member, row.calendar_id).await?;
     let asked: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM schedule.change_requests

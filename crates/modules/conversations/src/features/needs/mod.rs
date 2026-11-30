@@ -5,7 +5,10 @@
 //! 2026-10-13); Not needed also stores a correction, the labelled example the
 //! decide evals learn from (campbooks-cloud#59); confirming a question turns
 //! it into a need Campbooks stands behind, and is stored as a correction too.
-//! Reopen undoes either, withdrawing the correction.
+//! Reopen undoes either, withdrawing the correction. A verdict that is not
+//! the member's own request (the assistant, an automation or an MCP agent
+//! acting for them) changes the need but stores no correction: the labelled
+//! examples hold only what members said themselves (campbooks-cloud#426).
 //!
 //! A "Still needed?" question (an old undated ask, campbooks-cloud#275) is
 //! about time, not the model's reading: Yes keeps it as the member's own,
@@ -134,6 +137,7 @@ pub struct Confirm {
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("conversations.reopen_need")
         .assistant()
+        .mcp()
         .records(["conversations.conversation", "conversations.correction"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -175,6 +179,7 @@ pub async fn resolve(
         verdict,
         body.message_id,
         body.wait_on.as_deref(),
+        workspace.on_own_request(),
     )
     .await
     .map(Json)
@@ -190,6 +195,7 @@ pub async fn resolve(
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("conversations.reopen_need")
         .assistant()
+        .mcp()
         .records(["conversations.conversation", "conversations.correction"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -225,6 +231,7 @@ pub async fn confirm(
         NeedVerdict::Confirmed,
         body.message_id,
         None,
+        workspace.on_own_request(),
     )
     .await
     .map(Json)
@@ -239,6 +246,7 @@ pub async fn confirm(
     security(("bearer" = ["conversations:write"])),
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .assistant()
+        .mcp()
         .records(["conversations.conversation", "conversations.correction"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -429,6 +437,10 @@ async fn withdraw(tx: &mut Transaction<'_, Postgres>, correction: CorrectionId) 
 
 /// Record `verdict` on conversation `id`'s open need.
 #[allow(clippy::too_many_lines)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the verdict, what was seen, who waits and whether it is the member's own"
+)]
 async fn judge(
     state: &AppState,
     settings: &NeedSettings,
@@ -437,6 +449,7 @@ async fn judge(
     verdict: NeedVerdict,
     seen: MessageId,
     wait_on: Option<&str>,
+    labels: bool,
 ) -> Result<ConversationSummary> {
     let mut tx = state.db.begin_for(access.workspace).await?;
     lock_conversation(state, &mut tx, access, id).await?;
@@ -530,6 +543,10 @@ async fn judge(
     };
     let mut extra = None;
     let correction = match (to, &wait) {
+        // Not the member's own request (the assistant, an automation, an
+        // MCP agent): the need changes, but no correction is filed, so the
+        // labelled examples hold only what members said themselves.
+        (Some(_), _) if !labels => None,
         // Someone else has the move: `next_move` and `awaited` are what the
         // member corrected, not whether the email needs a reply.
         (Some(_), Some(wait)) => {
@@ -587,7 +604,8 @@ async fn judge(
     };
     // Not needed after Still to pay (or a confirmation) on this message: the
     // earlier "owed" correction no longer holds, so the labels never say both.
-    if verdict == NeedVerdict::NotNeeded
+    if labels
+        && verdict == NeedVerdict::NotNeeded
         && let Some(earlier) = earlier_correction
     {
         withdraw(&mut tx, earlier).await?;

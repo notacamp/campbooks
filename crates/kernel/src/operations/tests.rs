@@ -260,9 +260,57 @@ async fn edit_box(
     Ok(Json(json!({ "box": id, "run": uuid::Uuid::now_v7() })))
 }
 
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+struct LookInput {
+    title: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct VersionQuery {
+    version: Option<u32>,
+}
+
+/// Look into a box: a read with a body and a query parameter, run in a
+/// workspace, that MCP agents may call. Echoes its inputs and who ran it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/w/{workspace_id}/boxes/{id}/look",
+    operation_id = "test.look_into_box",
+    params(
+        ("workspace_id" = String, Path),
+        ("id" = String, Path),
+        ("version" = Option<u32>, Query),
+    ),
+    request_body = LookInput,
+    security(("bearer" = ["test:read"])),
+    extensions(("x-campbooks" = json!(Operation::body_query()
+        .assistant()
+        .mcp()
+        .records(["test.box"])))),
+    responses((status = OK, body = Value)),
+)]
+async fn look_into_box(
+    workspace: crate::tenancy::Workspace<TestRead>,
+    Path(path): Path<(String, String)>,
+    Query(query): Query<VersionQuery>,
+    Json(input): Json<LookInput>,
+) -> Json<Value> {
+    let context = crate::tracking::current();
+    Json(json!({
+        "box": path.1,
+        "title": input.title,
+        "version": query.version,
+        "own": workspace.on_own_request(),
+        "invoked_by": workspace.invoked_by.map(|caller| caller.to_string()),
+        "actor": context.as_ref().map(|c| json!(c.actor)),
+        "on_behalf_of": context.as_ref().map(|c| json!(c.on_behalf_of)),
+    }))
+}
+
 fn api() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(edit_box))
+        .routes(routes!(look_into_box))
         .routes(routes!(archive))
         .routes(routes!(unarchive))
         .routes(routes!(list_notes))
@@ -311,7 +359,7 @@ fn status(error: &InvokeError) -> Option<StatusCode> {
 fn catalogue_reads_ids_metadata_and_routes() {
     let (_, spec) = api().split_for_parts();
     let catalogue = Catalogue::from_openapi(&spec);
-    assert_eq!(catalogue.len(), 10);
+    assert_eq!(catalogue.len(), 11);
     assert!(catalogue.get("test.issue_secret").unwrap().secret_once());
     assert!(!catalogue.get("test.archive").unwrap().secret_once());
 
@@ -326,9 +374,18 @@ fn catalogue_reads_ids_metadata_and_routes() {
     assert_eq!(meta.records, ["test.note"]);
     assert!(meta.allows(Caller::Automation) && meta.allows(Caller::Assistant));
 
+    assert!(!meta.allows(Caller::Mcp), "MCP is opted in on its own");
+    assert!(archive.query_params.is_empty());
+
     let list = catalogue.get("test.list_notes").unwrap();
     assert!(!list.mutates() && !list.has_body);
     assert!(!list.meta.as_ref().unwrap().allows(Caller::Automation));
+    assert_eq!(list.query_params, ["label", "limit"]);
+
+    let look = catalogue.get("test.look_into_box").unwrap();
+    assert!(look.has_body && !look.mutates());
+    assert_eq!(look.query_params, ["version"]);
+    assert!(look.meta.as_ref().unwrap().allows(Caller::Mcp));
 
     let method = axum::http::Method::POST;
     assert_eq!(
@@ -389,6 +446,11 @@ fn metadata_serializes_as_the_extension() {
         serde_json::to_value(Operation::query()).unwrap(),
         json!({"mutates": false, "automation": false, "assistant": false, "risk": "low", "records": []})
     );
+    // `mcp` is written only when it is on, and read back.
+    let mcp = Operation::query().assistant().mcp();
+    let value = serde_json::to_value(&mcp).unwrap();
+    assert_eq!(value["mcp"], true);
+    assert_eq!(serde_json::from_value::<Operation>(value).unwrap(), mcp);
 }
 
 #[test]
@@ -441,6 +503,156 @@ async fn refuses_callers_the_operation_does_not_opt_in() {
         matches!(&error, InvokeError::NotAllowed { operation, caller: Caller::Automation } if operation == "test.list_notes"),
         "{error:?}"
     );
+}
+
+/// An MCP agent's call: it may call only what opts MCP in; in a
+/// workspace, the declared query parameter goes to the query and the rest
+/// to the body; the handler sees a call that is not the person's own; and
+/// what it tracks is the agent's, by its client id, on the person's behalf.
+#[tokio::test]
+async fn an_mcp_agent_calls_only_mcp_operations_never_as_the_person() {
+    let switches = SwitchPorts(std::sync::Arc::default());
+    let state =
+        testing::state(testing::unreachable_pool()).with_membership(std::sync::Arc::new(switches));
+    let (_, state) = app(state);
+    let agent = "dcr_AAAAAAAAAAAAAAAAAAAAAA";
+    let person = uuid::Uuid::now_v7().to_string();
+    let mut principal = principal(&["test:read", "test:write"]);
+    principal.subject.clone_from(&person);
+    principal.client_id = Some(agent.to_owned());
+    let workspace = crate::tenancy::WorkspaceId::new().to_string();
+    principal.workspace = Some(workspace.clone());
+
+    let output = invoke(
+        &state,
+        Invocation::new(
+            Caller::Mcp,
+            principal.clone(),
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3", "version": 4 }),
+        )
+        .in_workspace(workspace.clone()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(output.body["box"], "b1");
+    assert_eq!(output.body["title"], "Q3");
+    assert_eq!(output.body["version"], 4);
+    assert_eq!(output.body["own"], false);
+    assert_eq!(output.body["invoked_by"], "mcp");
+    assert_eq!(
+        output.body["actor"],
+        json!({ "type": "agent", "id": agent })
+    );
+    assert_eq!(
+        output.body["on_behalf_of"],
+        json!({ "type": "user", "id": person })
+    );
+
+    // An agent known by its metadata document (a URL) has no id.
+    principal.client_id = Some("https://agent.example.com/client.json".to_owned());
+    let output = invoke(
+        &state,
+        Invocation::new(
+            Caller::Mcp,
+            principal.clone(),
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3" }),
+        )
+        .in_workspace(workspace.clone()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(output.body["actor"], json!({ "type": "agent" }));
+    assert_eq!(output.body["version"], Value::Null);
+
+    for operation in ["test.archive", "test.list_notes", "test.delete_note"] {
+        let error = invoke(
+            &state,
+            Invocation::new(Caller::Mcp, principal.clone(), operation, json!({}))
+                .idempotency_key("k")
+                .confirmed(),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                InvokeError::NotAllowed {
+                    caller: Caller::Mcp,
+                    ..
+                }
+            ),
+            "{operation}: {error:?}"
+        );
+    }
+}
+
+/// An MCP agent's call runs only in the workspace its principal is bound
+/// to: another, or none, is refused before dispatch.
+#[tokio::test]
+async fn an_mcp_call_runs_only_in_the_agents_workspace() {
+    let switches = SwitchPorts(std::sync::Arc::default());
+    let state =
+        testing::state(testing::unreachable_pool()).with_membership(std::sync::Arc::new(switches));
+    let (_, state) = app(state);
+    let mut principal = principal(&["test:read"]);
+    principal.subject = uuid::Uuid::now_v7().to_string();
+    let workspace = crate::tenancy::WorkspaceId::new().to_string();
+    principal.workspace = Some(workspace.clone());
+    // Only in the workspace its principal is bound to: another, or none,
+    // is refused before dispatch.
+    for elsewhere in [Some(crate::tenancy::WorkspaceId::new().to_string()), None] {
+        let mut call = Invocation::new(
+            Caller::Mcp,
+            principal.clone(),
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3" }),
+        );
+        call.workspace = elsewhere;
+        let error = invoke(&state, call).await.unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                InvokeError::NotAllowed {
+                    caller: Caller::Mcp,
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+    }
+    let mut unbound = principal.clone();
+    unbound.workspace = None;
+    let error = invoke(
+        &state,
+        Invocation::new(
+            Caller::Mcp,
+            unbound,
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3" }),
+        )
+        .in_workspace(workspace.clone()),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(&error, InvokeError::NotAllowed { .. }),
+        "{error:?}"
+    );
+
+    invoke(
+        &state,
+        Invocation::new(
+            Caller::Mcp,
+            principal,
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3" }),
+        )
+        .in_workspace(workspace),
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

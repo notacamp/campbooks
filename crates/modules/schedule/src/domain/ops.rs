@@ -4,6 +4,7 @@
 use campbooks_kernel::{
     AppState, Error, RecordRef, Result,
     authz::{self, Action},
+    operations::Caller,
     tenancy::{Access, UserId},
 };
 use serde::Deserialize;
@@ -11,6 +12,33 @@ use sqlx::PgConnection;
 use utoipa::IntoParams;
 
 use crate::model::{CALENDAR_RECORD, CalendarId, EVENT_RECORD, EventId};
+
+/// 409 `event_has_guests` when an AI agent (the MCP server,
+/// campbooks-cloud#426) would change, delete or bring back an event other
+/// people are on: one with an attendee list (the provider gave the member
+/// an answer, `response`) or organised by someone else. Their calendars
+/// would hear of it, and reaching other people is the member's own act.
+pub async fn agents_keep_off_shared(
+    conn: &mut PgConnection,
+    invoked_by: Option<Caller>,
+    id: EventId,
+) -> Result<()> {
+    if invoked_by != Some(Caller::Mcp) {
+        return Ok(());
+    }
+    let shared: Option<bool> = sqlx::query_scalar(
+        "SELECT response IS NOT NULL
+                OR (organizer_address IS NOT NULL AND NOT organizer_self)
+           FROM schedule.events WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if shared == Some(true) {
+        return Err(Error::Conflict(crate::MESSAGES.reason("event_has_guests")));
+    }
+    Ok(())
+}
 
 /// The member a request acts for. A client token acts for none, and has no
 /// calendar.

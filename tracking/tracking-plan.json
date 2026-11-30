@@ -21,6 +21,11 @@
       "type": "automation"
     },
     {
+      "description": "An AI agent a person connected to the MCP server, running an operation for them in the one workspace they allowed.",
+      "id_is": "the AI agent's OAuth client id when Campbooks minted it (dcr_…, cb_…, app_…); none for any other (one known by its metadata document has a URL for an id); on behalf of names the person",
+      "type": "agent"
+    },
+    {
       "description": "Background work or a command; on behalf of names whoever caused it, when someone did.",
       "id_is": "the job, handler or schedule kind, or the command's name",
       "type": "system"
@@ -204,6 +209,12 @@
       "date": "2026-11-30",
       "plan_version": 32,
       "pr": "#739"
+    },
+    {
+      "change": "MCP endpoint (campbooks-cloud#426): the actor type agent, an AI agent calling through the MCP server for a person; the events of the operations agents may call list it.",
+      "date": "2026-11-30",
+      "plan_version": 33,
+      "pr": "#742"
     }
   ],
   "coverage": [
@@ -4926,6 +4937,7 @@
               "client",
               "assistant",
               "automation",
+              "agent",
               "system",
               "admin",
               "anonymous"
@@ -4998,6 +5010,7 @@
                   "client",
                   "assistant",
                   "automation",
+                  "agent",
                   "system",
                   "admin",
                   "anonymous"
@@ -6221,7 +6234,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 7,
       "description": "A member put an item off until later, for themselves. before is the Later it replaced, if any.",
@@ -6359,7 +6373,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 7,
       "description": "A member brought an item they had put off back now. before is until when it was put off.",
@@ -8274,6 +8289,7 @@
         "client",
         "assistant",
         "automation",
+        "agent",
         "system"
       ],
       "added_in": 1,
@@ -8394,7 +8410,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A label was put on a conversation.",
@@ -8735,7 +8752,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A conversation was marked read.",
@@ -8975,7 +8993,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A conversation was starred.",
@@ -9095,7 +9114,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A conversation went to the trash.",
@@ -9216,6 +9236,7 @@
         "client",
         "assistant",
         "automation",
+        "agent",
         "system"
       ],
       "added_in": 1,
@@ -9336,7 +9357,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A label was taken off a conversation.",
@@ -9463,7 +9485,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A conversation was marked unread.",
@@ -9703,7 +9726,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A conversation was unstarred.",
@@ -9823,7 +9847,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A conversation came out of the trash, back where it was.",
@@ -9942,7 +9967,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A draft was started: new, a reply, a reply all, a forward or a nudge.",
@@ -10087,7 +10113,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A draft was discarded.",
@@ -11665,7 +11692,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A member answered yes to the question a conversation's need asked.",
@@ -11913,7 +11941,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A member took back their verdict on a conversation's need (Undo).",
@@ -12161,7 +12190,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A member gave a verdict on what a conversation needs: done, not needed, already paid or still to pay.",
@@ -12616,7 +12646,8 @@
         "user",
         "client",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 2,
       "description": "A taught rule was stored: acting, or proposed for a member's yes.",
@@ -12751,7 +12782,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A member turned a proposed rule down.",
@@ -12998,7 +13030,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A rule was removed.",
@@ -13143,7 +13176,8 @@
       "actor_types": [
         "user",
         "client",
-        "assistant"
+        "assistant",
+        "agent"
       ],
       "added_in": 2,
       "description": "A removed rule was brought back (Undo).",
@@ -18046,7 +18080,8 @@
     {
       "action": "appended",
       "actor_types": [
-        "user"
+        "user",
+        "agent"
       ],
       "added_in": 21,
       "description": "A section of Markdown was added at the end of a page, whether by the member or by Scout's proposal they confirmed: how many blocks and how many sources, in buckets. Never the Markdown, the sources or the page's title.",
@@ -18886,6 +18921,7 @@
         "user",
         "assistant",
         "automation",
+        "agent",
         "system"
       ],
       "added_in": 9,
@@ -19143,7 +19179,8 @@
       "actor_types": [
         "user",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 9,
       "description": "A member deleted an event (a series whole). It is hidden at once and can be undone for a short time; on a provider calendar the delete reaches the provider after that (connectors.calendar_change_completed).",
@@ -19401,6 +19438,7 @@
         "user",
         "assistant",
         "automation",
+        "agent",
         "system"
       ],
       "added_in": 9,
@@ -19696,6 +19734,7 @@
         "user",
         "assistant",
         "automation",
+        "agent",
         "system"
       ],
       "added_in": 9,
@@ -20522,7 +20561,8 @@
       "actor_types": [
         "user",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 9,
       "description": "A deleted event was brought back (the undo of a delete). remade_at_provider says the delete had reached the provider, so the event is made there again.",
@@ -21713,6 +21753,7 @@
         "user",
         "assistant",
         "automation",
+        "agent",
         "system"
       ],
       "added_in": 10,
@@ -21901,7 +21942,8 @@
       "actor_types": [
         "user",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 10,
       "description": "An open task was done (paid, for a bill: Campbooks never pays, this marks it paid).",
@@ -22730,6 +22772,7 @@
         "user",
         "assistant",
         "automation",
+        "agent",
         "system"
       ],
       "added_in": 11,
@@ -22934,7 +22977,8 @@
       "actor_types": [
         "user",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 10,
       "description": "An open task was marked not needed after all.",
@@ -23556,7 +23600,8 @@
       "actor_types": [
         "user",
         "assistant",
-        "automation"
+        "automation",
+        "agent"
       ],
       "added_in": 10,
       "description": "A closed task was opened again, with its plan; before is the state it had (done or not needed).",
@@ -25630,7 +25675,7 @@
   ],
   "generated_by": "campbooks-tracking-plan",
   "plan_date": "2026-11-30",
-  "plan_version": 32,
+  "plan_version": 33,
   "properties": [
     {
       "classification": "operational",

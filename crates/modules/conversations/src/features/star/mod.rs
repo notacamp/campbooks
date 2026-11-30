@@ -28,6 +28,7 @@ use crate::{
         .undo("conversations.unstar")
         .automation()
         .assistant()
+        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -65,6 +66,7 @@ pub async fn star(
         .undo("conversations.star")
         .automation()
         .assistant()
+        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

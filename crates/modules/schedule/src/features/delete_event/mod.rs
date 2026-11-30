@@ -55,6 +55,7 @@ pub struct DeletedEvent {
         .undo("schedule.restore_event")
         .automation()
         .assistant()
+        .mcp()
         .records(["schedule.event"]).access("schedule.event", campbooks_kernel::authz::Action::Delete)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -85,6 +86,7 @@ pub async fn handler(
     if row.deleted_at.is_some() || row.pushed_to.is_some() {
         return Err(Error::NotFound);
     }
+    ops::agents_keep_off_shared(&mut tx, workspace.invoked_by, path.event_id).await?;
     if row.is_pending() {
         return Err(Error::Conflict(crate::MESSAGES.reason("change_pending")));
     }

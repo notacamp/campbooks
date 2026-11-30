@@ -33,7 +33,7 @@ pub struct ConnectionList {
     operation_id = "connectors.list_connections",
     tag = "connectors",
     security(("bearer" = ["connectors:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["connectors.connection"]).access("connectors.connection", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["connectors.connection"]).access("connectors.connection", campbooks_kernel::authz::Action::Read)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace.")),
     responses(
         (status = OK, description = "The connections you may see.", body = ConnectionList),

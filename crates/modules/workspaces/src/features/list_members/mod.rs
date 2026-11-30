@@ -31,7 +31,7 @@ pub struct MemberList {
     operation_id = "workspaces.list_members",
     tag = "workspaces",
     security(("bearer" = ["workspaces:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["workspaces.member"]).access("workspaces.member", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["workspaces.member"]).access("workspaces.member", campbooks_kernel::authz::Action::Read)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace.")),
     responses(
         (status = OK, description = "The members.", body = MemberList),

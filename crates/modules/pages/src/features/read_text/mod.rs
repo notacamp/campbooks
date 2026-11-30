@@ -45,7 +45,7 @@ pub struct PageText {
     operation_id = "pages.read_text",
     tag = "pages",
     security(("bearer" = ["pages:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant()
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp()
         .records(["pages.page"]).access("pages.page", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

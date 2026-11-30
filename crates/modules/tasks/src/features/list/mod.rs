@@ -110,7 +110,7 @@ const LIST: &str = concat!(
     operation_id = "tasks.list",
     tag = "tasks",
     security(("bearer" = ["tasks:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["tasks.task"]).access("tasks.task", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["tasks.task"]).access("tasks.task", campbooks_kernel::authz::Action::Read)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace."), ListQuery),
     responses(
         (status = OK, description = "The caller's tasks.", body = TaskList),

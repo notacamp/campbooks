@@ -46,7 +46,7 @@ pub struct CalendarList {
     operation_id = "schedule.list_calendars",
     tag = "schedule",
     security(("bearer" = ["schedule:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["schedule.calendar"]).access("schedule.calendar", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["schedule.calendar"]).access("schedule.calendar", campbooks_kernel::authz::Action::Read)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace.")),
     responses(
         (status = OK, description = "Your calendars.", body = CalendarList),

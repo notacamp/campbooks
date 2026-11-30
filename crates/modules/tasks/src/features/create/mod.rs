@@ -57,6 +57,7 @@ pub struct NewTask {
         .undo("tasks.not_needed")
         .automation()
         .assistant()
+        .mcp()
         .records(["tasks.task"]).access("tasks.task", campbooks_kernel::authz::Action::Create)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace."), OffsetQuery),
     request_body = NewTask,

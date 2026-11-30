@@ -81,6 +81,7 @@ pub struct NewDraft {
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("conversations.delete_draft")
         .assistant()
+        .mcp()
         .records(["conversations.draft"]).access("conversations.inbox", campbooks_kernel::authz::Action::Send)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace.")),
     request_body = NewDraft,
@@ -97,6 +98,10 @@ pub struct NewDraft {
         (status = CONFLICT, description = "A nudge for a conversation that waits on nobody (`not_waiting`).",
             body = Problem, content_type = "application/problem+json"),
     )
+)]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one transaction: fill, write, attach, mark whose and track the draft"
 )]
 pub async fn handler(
     State(state): State<AppState>,
@@ -201,6 +206,7 @@ pub async fn handler(
             .attach(&mut tx, &ws, &attachment.blob, &owner)
             .await?;
     }
+    drafts::mark_whose(&mut tx, workspace.invoked_by, id).await?;
     let draft = drafts::load(&state, &mut tx, access, id, false, Action::Read)
         .await?
         .shown(&state.binding, access)?;

@@ -61,8 +61,8 @@ where
 ///   a job or another request), else the request's trace id, else a new one.
 /// - The actor is `anonymous` until [`Scoped`](crate::auth::Scoped) or
 ///   [`Admin`](crate::admin::Admin) names the caller; an operation invoked
-///   by the assistant or an automation is theirs, on behalf of the principal
-///   it runs for.
+///   by the assistant, an automation or an MCP agent is theirs, on behalf of
+///   the principal it runs for.
 pub async fn middleware(
     State(layer): State<HttpTracking>,
     request: Request,
@@ -81,6 +81,13 @@ pub async fn middleware(
     let (actor, on_behalf_of) = match request.extensions().get::<InvokedBy>() {
         Some(InvokedBy(Caller::Assistant)) => (Actor::assistant(), principal),
         Some(InvokedBy(Caller::Automation)) => (Actor::automation(), principal),
+        Some(InvokedBy(Caller::Mcp)) => {
+            let agent = request
+                .extensions()
+                .get::<AuthenticatedPrincipal>()
+                .and_then(|AuthenticatedPrincipal(principal)| principal.client_id.as_deref());
+            (Actor::agent(agent), principal)
+        }
         None => (Actor::anonymous(), None),
     };
     let correlation = enclosing

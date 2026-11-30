@@ -50,7 +50,7 @@ pub struct PageSharing {
     operation_id = "pages.get_sharing",
     tag = "pages",
     security(("bearer" = ["pages:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant()
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp()
         .records(["pages.page"]).access("pages.page", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

@@ -8,7 +8,7 @@
 //! - its `security` (a scope, or explicitly public);
 //! - one vendor extension, `x-campbooks`, built from an [`Operation`]:
 //!   whether it mutates, the operation that undoes it, whether automation
-//!   rules and the assistant may call it, its [`Risk`], the record types
+//!   rules, the assistant and MCP agents may call it, its [`Risk`], the record types
 //!   it touches, and when it is counted in a tighter
 //!   [rate-limit class](RateLimit) than its method's.
 //!
@@ -64,9 +64,9 @@ pub use read_rules::ReadRules;
 pub const EXTENSION: &str = "x-campbooks";
 
 /// How much harm a mistaken call can do. High-risk operations are a
-/// person's own request only: none opts automation or the assistant in
-/// (`cargo xtask arch`, campbooks-cloud#242), since a call's `confirmed`
-/// flag is set by the code making it and proves no click. [`invoke`] still
+/// person's own request only: none opts automation, the assistant or MCP
+/// agents in (`cargo xtask arch`, campbooks-cloud#242), since a call's
+/// `confirmed` flag is set by the code making it and proves no click. [`invoke`] still
 /// refuses one that is not confirmed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -101,6 +101,12 @@ pub struct Operation {
     pub automation: bool,
     /// Whether the assistant may call it.
     pub assistant: bool,
+    /// Whether an AI agent may call it as a tool of the MCP server
+    /// (campbooks-cloud#426): a workspace-scoped JSON operation that is
+    /// low-risk and, when it changes something, undoable by another MCP
+    /// operation (checked by `cargo xtask arch`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mcp: bool,
     /// How much harm a mistaken call can do.
     pub risk: Risk,
     /// The record types (`<module>.<record>`) it reads or changes.
@@ -158,6 +164,7 @@ impl Operation {
             undo: None,
             automation: false,
             assistant: false,
+            mcp: false,
             risk: Risk::Low,
             records: Vec::new(),
             query_in: None,
@@ -207,6 +214,13 @@ impl Operation {
         self
     }
 
+    /// Let AI agents call it as a tool of the MCP server.
+    #[must_use]
+    pub fn mcp(mut self) -> Self {
+        self.mcp = true;
+        self
+    }
+
     /// The record types (`<module>.<record>`) it reads or changes.
     #[must_use]
     pub fn records<I, S>(mut self, records: I) -> Self
@@ -249,6 +263,7 @@ impl Operation {
         match caller {
             Caller::Automation => self.automation,
             Caller::Assistant => self.assistant,
+            Caller::Mcp => self.mcp,
         }
     }
 }
