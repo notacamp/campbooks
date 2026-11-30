@@ -222,6 +222,14 @@ impl Browser {
 /// and a browser with no cookies; and the issuer (to mint tokens no client
 /// could get).
 pub(crate) async fn world(db: PgPool) -> (Browser, TestIdp, Arc<campbooks_identity::deps::Issuer>) {
+    world_with(db, |_| {}).await
+}
+
+/// [`world`], its composition changed by `edit` first.
+pub(crate) async fn world_with(
+    db: PgPool,
+    edit: impl FnOnce(&mut crate::Composition),
+) -> (Browser, TestIdp, Arc<campbooks_identity::deps::Issuer>) {
     let google = TestIdp::start().await;
     let mut config = testing::config("postgres://test@localhost/test");
     assert!(config.auth.issuer.is_none(), "no other identity provider");
@@ -283,6 +291,7 @@ pub(crate) async fn world(db: PgPool) -> (Browser, TestIdp, Arc<campbooks_identi
         panic!("the BFF signs in with the in-process issuer");
     };
     assert!(settings.in_process);
+    edit(&mut composition);
     let issuer = composition.identity.issuer.clone().unwrap();
     let pool = testing::app_role_pool(&db).await;
     let blobs = BlobStore::memory(&config.blobs, pool.clone());

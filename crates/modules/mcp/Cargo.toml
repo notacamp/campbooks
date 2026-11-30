@@ -1,0 +1,25 @@
+[package]
+name = "campbooks-mcp"
+description = "Campbooks MCP server: AI agents a person connected call the operations of the catalogue that opt MCP in, as tools, at <origin>/mcp (Streamable HTTP, stateless, JSON)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+campbooks-kernel.workspace = true
+figment.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+campbooks-kernel = { workspace = true, features = ["test-util"] }
+http-body-util.workspace = true
+tokio.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true
