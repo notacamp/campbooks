@@ -39,6 +39,7 @@ campbooks-assistant = { path = "crates/modules/assistant" }
 campbooks-schedule = { path = "crates/modules/schedule" }
 campbooks-tasks = { path = "crates/modules/tasks" }
 campbooks-pages = { path = "crates/modules/pages" }
+campbooks-mcp = { path = "crates/modules/mcp" }
 campbooks-tracking-plan = { path = "crates/tracking-plan" }
 
 # HTTP / async

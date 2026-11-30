@@ -669,29 +669,9 @@ pub fn check_operations(spec: &serde_json::Value, owners: &Owners) -> Vec<String
     violations
 }
 
-/// The scopes an MCP tool may require (campbooks-cloud#426): reading what a
-/// person sees in a workspace, and the changes the owner allowed agents.
-/// Everything else (`identity:*`, `workspaces:write`/`admin`,
-/// `admin:access`, `assistant:*`, `connectors:write`, `system:*` and any
-/// scope added later) is refused until it is listed here. The MCP server
-/// holds the same list. `conversations:send` covers drafts only: sending is
-/// high-risk, so never an agent's.
-pub const MCP_ALLOWED_SCOPES: [&str; 14] = [
-    "workspaces:read",
-    "conversations:read",
-    "pages:read",
-    "schedule:read",
-    "tasks:read",
-    "attention:read",
-    "search:read",
-    "connectors:read",
-    "conversations:write",
-    "conversations:send",
-    "pages:write",
-    "schedule:write",
-    "tasks:write",
-    "attention:write",
-];
+/// The scopes an MCP tool may require: the kernel's list, which the MCP
+/// server holds too (`campbooks_kernel::operations::MCP_SCOPES`).
+pub const MCP_ALLOWED_SCOPES: [&str; 14] = campbooks_kernel::operations::MCP_SCOPES;
 
 /// The MCP operations that change data with no MCP undo of their own, each
 /// allowed because it takes back another MCP operation, with why its own

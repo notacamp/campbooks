@@ -741,6 +741,40 @@ With the built-in issuer:
   rate-limited per client address (set `CAMPBOOKS_TRUSTED_PROXIES` behind a proxy, as
   above), and at most 30 passkey-only accounts are created per hour on the instance.
 
+## Connect an AI agent (MCP)
+
+Campbooks serves an MCP server at **`${CAMPBOOKS_PUBLIC_URL}/mcp`** wherever the built-in
+sign-in runs. An AI agent (Claude Code, Claude Desktop, any MCP client) connects there,
+signs in through the built-in sign-in, and a person allows it in **one workspace** on the
+consent screen. It can then read (conversations, tasks, the calendar, pages, what needs
+the person, search) and make changes that can be taken back (archive, label, tasks,
+drafts, events); each change's result names the tool that undoes it. It never sends mail,
+answers an invitation, reports spam or otherwise reaches other people, discards only the
+drafts it wrote, and never changes who is in a workspace: those stay the person's own requests.
+It sees exactly what the scopes the person allowed would show it over the API, in that
+workspace only.
+
+- **Let agents register.** An agent needs a client: turn on
+  `CAMPBOOKS_OAUTH__DYNAMIC_REGISTRATION=on` and/or
+  `CAMPBOOKS_OAUTH__CLIENT_METADATA_DOCUMENTS=on` (see Built-in sign-in), or have a
+  workspace admin register a sign-in app under Settings → Apps and integrations.
+- **Connect**, for example with Claude Code:
+
+  ```sh
+  claude mcp add --transport http campbooks https://<host>/mcp
+  ```
+
+  The agent finds the issuer from the server's `401` (`resource_metadata`, RFC 9728),
+  asks for a token for `https://<host>/mcp` (a token for the API is refused there, and an
+  MCP token by the API), and opens the consent screen in the browser.
+- **Revoke** an agent under Settings → Apps and integrations: its token stops at once.
+- **Turn it off** with `CAMPBOOKS_MCP__ENABLED=off`: `/mcp` is then not served, and the
+  built-in sign-in mints no token for it (a token asked for, or refreshed, is refused). Behind a
+  reverse proxy, forward `/mcp` to the server like `/api`.
+- Each tool call is logged once (`mcp tool called`: the tool, the agent's client id, the
+  workspace, the status and how long it took, never what it read or wrote) and counted in
+  the agent's own rate-limit budget.
+
 ## API rate limits
 
 Every API call made with a token is counted against a limit for whoever makes it, so a
@@ -757,8 +791,8 @@ a person does in the app, even in a fast keyboard session with live updates.
 
 - A person's apps (the web app, the desktop app, a third-party app they allowed) each
   get their own budget, so a misbehaving app never locks them out of the web app.
-  Automation rules and the assistant acting for a person are counted apart from the
-  person's apps, at the same limits; their sends count against the person's.
+  Automation rules, the assistant and each MCP agent acting for a person are counted
+  apart from the person's apps, at the same limits; none of them sends mail.
 - Reads and writes allow a burst of the whole count, then one every window / count.
   Over a limit the answer is 429 `rate_limited` with `Retry-After` (seconds).
 - Reads, writes and admin calls are counted in each server process's memory, so with

@@ -226,7 +226,7 @@ pub async fn token(
             .await?
             {
                 Ok(redeemed) => {
-                    if names_another_resource(&form, &redeemed.grant) {
+                    if wrong_target(issuer, &form, &redeemed.grant) {
                         // Nothing is spent: the code stays as it was.
                         tx.rollback().await?;
                         return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_target"));
@@ -252,7 +252,7 @@ pub async fn token(
                 return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_request"));
             };
             match tokens::rotate(&mut tx, token, &client, &issuer.resource, now).await? {
-                Ok((grant, ..)) if names_another_resource(&form, &grant) => {
+                Ok((grant, ..)) if wrong_target(issuer, &form, &grant) => {
                     // Nothing is rotated: the refresh token stays as it was.
                     tx.rollback().await?;
                     return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_target"));
@@ -403,6 +403,13 @@ async fn respond(
         scope: grant.scope.clone(),
     };
     Ok(no_store(Json(body).into_response()))
+}
+
+/// Whether the grant may not become a token here: the request names
+/// another resource than the grant's, or the grant's is no longer served
+/// (the MCP server switched off, `CAMPBOOKS_MCP__ENABLED=off`).
+fn wrong_target(issuer: &Issuer, form: &TokenForm, grant: &Grant) -> bool {
+    names_another_resource(form, grant) || !issuer.accepts_resource(&grant.resource)
 }
 
 /// RFC 8707 §2.2: whether the request names a resource other than the one

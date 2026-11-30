@@ -63,6 +63,31 @@ pub use read_rules::ReadRules;
 /// Name of the OpenAPI vendor extension that carries an [`Operation`].
 pub const EXTENSION: &str = "x-campbooks";
 
+/// The scopes an operation that opts MCP in may require (campbooks-cloud#426):
+/// reading what a person sees in a workspace, and the changes the owner
+/// allowed AI agents. Everything else (`identity:*`, `workspaces:write` and
+/// `admin`, `admin:access`, `assistant:*`, `connectors:write`, `system:*`
+/// and any scope added later) is refused until it is listed here: `cargo
+/// xtask arch` refuses `x-campbooks.mcp` on an operation requiring another,
+/// and the MCP server serves no tool that does. `conversations:send` covers
+/// drafts only: sending is high-risk, so never an agent's.
+pub const MCP_SCOPES: [&str; 14] = [
+    "workspaces:read",
+    "conversations:read",
+    "pages:read",
+    "schedule:read",
+    "tasks:read",
+    "attention:read",
+    "search:read",
+    "connectors:read",
+    "conversations:write",
+    "conversations:send",
+    "pages:write",
+    "schedule:write",
+    "tasks:write",
+    "attention:write",
+];
+
 /// How much harm a mistaken call can do. High-risk operations are a
 /// person's own request only: none opts automation, the assistant or MCP
 /// agents in (`cargo xtask arch`, campbooks-cloud#242), since a call's

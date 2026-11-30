@@ -26,6 +26,8 @@ mod assistant_tests;
 #[cfg(test)]
 mod identity_tests;
 #[cfg(test)]
+mod mcp_tests;
+#[cfg(test)]
 mod rate_limit_tests;
 #[cfg(test)]
 mod revocation_tests;
@@ -98,8 +100,9 @@ pub const SECURITY_HEADERS: [(HeaderName, &str); 3] = [
 pub const NO_STORE_PREFIXES: [&str; 3] = ["/api/", "/bff/", "/admin/"];
 
 /// Exact paths outside those prefixes that are never stored either: the
-/// probe alias, whose answer must always be live.
-const NO_STORE_PATHS: [&str; 1] = [UP_PATH];
+/// probe alias, whose answer must always be live, and the MCP server, whose
+/// answers carry people's data.
+const NO_STORE_PATHS: [&str; 2] = [UP_PATH, campbooks_mcp::PATH];
 
 /// `Cache-Control: no-store` and `Pragma: no-cache` on every response under
 /// [`NO_STORE_PREFIXES`], whatever the handler set (a handler's own
@@ -724,6 +727,14 @@ pub fn router_with(
         composition.connectors.clone(),
     ));
 
+    // The MCP server (campbooks-cloud#426): agents call the operations that
+    // opt MCP in, as tools, with tokens the in-process issuer minted for
+    // `<origin>/mcp`. Not served without that issuer, or when switched off.
+    let identity = match mcp_router(&state, &spec, composition) {
+        Some(mcp) => identity.merge(mcp),
+        None => identity,
+    };
+
     // RFC 9728: every Bearer challenge of the API names its metadata, so an
     // agent that knows only the API's URL finds the issuer.
     let routes = routes.merge(admin_routes);
@@ -737,6 +748,39 @@ pub fn router_with(
         None => routes,
     };
     compose(state, routes, spec, &bff, identity)
+}
+
+/// The MCP server's router, when the in-process issuer runs and serves it
+/// (`CAMPBOOKS_MCP__ENABLED` not off, read by the identity module). Its tokens are verified by the
+/// state's verifier (the one with revocation installed) for the MCP
+/// server's audience, so a suspended account, a revoked consent or a
+/// revoked refresh family stops an agent's token at once too.
+fn mcp_router(
+    state: &AppState,
+    spec: &utoipa::openapi::OpenApi,
+    composition: &Composition,
+) -> Option<Router> {
+    let issuer = composition.identity.issuer.as_ref()?;
+    // `CAMPBOOKS_MCP__ENABLED=off`: the issuer mints no token for `/mcp`
+    // either, and serves no metadata for it.
+    if !issuer.mcp_served {
+        return None;
+    }
+    let spec = match serde_json::to_value(spec) {
+        Ok(spec) => spec,
+        Err(error) => {
+            tracing::error!(error = %error, "the OpenAPI document does not serialize; no MCP server");
+            return None;
+        }
+    };
+    let deps = campbooks_mcp::McpDeps {
+        spec: Arc::new(spec),
+        verifier: state.auth.for_audience(issuer.mcp_resource.clone()),
+        resource: issuer.mcp_resource.clone(),
+        metadata_url: campbooks_identity::protocol::discovery::mcp_resource_metadata_url(issuer),
+        origin: issuer.url.clone(),
+    };
+    Some(campbooks_mcp::router(state.clone(), deps))
 }
 
 /// Assemble the application from the API routes, the OpenAPI document and

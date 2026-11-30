@@ -904,6 +904,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "campbooks-mcp"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "campbooks-kernel",
+ "http-body-util",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "campbooks-pages"
 version = "0.1.0"
 dependencies = [
@@ -981,6 +995,7 @@ dependencies = [
  "campbooks-conversations",
  "campbooks-identity",
  "campbooks-kernel",
+ "campbooks-mcp",
  "campbooks-pages",
  "campbooks-schedule",
  "campbooks-search",

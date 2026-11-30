@@ -1486,6 +1486,72 @@ async fn web_token(kit: &Kit, pairs: &[(&str, &str)]) -> Response {
     kit.post_form("/oauth2/token", &form).await
 }
 
+/// `CAMPBOOKS_MCP__ENABLED=off`: the issuer mints nothing for the MCP
+/// server (asked anew, a code or a refresh token from before it was switched
+/// off), and has no metadata for it; the API is unchanged. On by default.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn with_the_mcp_server_off_nothing_is_minted_for_it(db: PgPool) {
+    let on = Kit::new(db.clone()).await;
+    on.sign_up().await;
+    let metadata = on.get("/.well-known/oauth-protected-resource/mcp").await;
+    assert_eq!(metadata.status, StatusCode::OK, "on by default");
+    // Grants made while it was on.
+    let (code, verifier) = web_mcp_code(&on).await;
+    let tokens = web_redeem(&on, &code, &verifier, None).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{tokens:?}");
+    let refresh = refresh_of(&tokens);
+    let (unspent, unspent_verifier) = web_mcp_code(&on).await;
+
+    let off = Kit::without_mcp(db).await;
+    for resource in [None, Some(MCP_RESOURCE)] {
+        let refreshed = web_refresh(&off, &refresh, resource).await;
+        assert_eq!(refreshed.status, StatusCode::BAD_REQUEST, "{refreshed:?}");
+        assert_eq!(refreshed.json["error"], "invalid_target", "{resource:?}");
+        let redeemed = web_redeem(&off, &unspent, &unspent_verifier, resource).await;
+        assert_eq!(redeemed.json["error"], "invalid_target", "{resource:?}");
+    }
+    let (url, _) = Kit::authorize_url(WEB_CLIENT_ID, &format!("{ORIGIN}/bff/callback"), MCP_SCOPES);
+    let asked = off
+        .get(&format!(
+            "{url}&resource=http%3A%2F%2Flocalhost%3A8080%2Fmcp"
+        ))
+        .await;
+    assert_eq!(asked.location_query()["error"], "invalid_target");
+    let metadata = off.get("/.well-known/oauth-protected-resource/mcp").await;
+    assert_eq!(metadata.status, StatusCode::NOT_FOUND);
+    let api = off.get("/.well-known/oauth-protected-resource/api").await;
+    assert_eq!(api.status, StatusCode::OK);
+}
+
+#[test]
+fn the_mcp_switch_is_off_only_when_it_says_so() {
+    use figment::{Figment, providers::Serialized};
+    let read = |value: serde_json::Value| {
+        crate::deps::mcp_served(&Figment::from(Serialized::defaults(value)))
+    };
+    assert!(crate::deps::mcp_served(&Figment::new()));
+    assert!(read(serde_json::json!({})));
+    for on in [
+        serde_json::json!(true),
+        serde_json::json!("on"),
+        serde_json::json!("sometimes"),
+        serde_json::json!([1]),
+    ] {
+        assert!(read(serde_json::json!({"mcp": {"enabled": on}})), "{on}");
+    }
+    for off in [
+        serde_json::json!(false),
+        serde_json::json!("off"),
+        serde_json::json!(" OFF "),
+        serde_json::json!("false"),
+        serde_json::json!("0"),
+        serde_json::json!("no"),
+        serde_json::json!(0),
+    ] {
+        assert!(!read(serde_json::json!({"mcp": {"enabled": off}})), "{off}");
+    }
+}
+
 #[sqlx::test(migrations = "../../../migrations")]
 async fn a_token_for_the_mcp_server_stays_for_the_mcp_server(db: PgPool) {
     let kit = Kit::new(db).await;

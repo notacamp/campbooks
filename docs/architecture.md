@@ -270,9 +270,9 @@ prefixed by the module whose router serves it (and unique), a complete
 `mutates` matching the method (POST/PUT/PATCH/DELETE vs GET/HEAD), and an
 `undo` naming an existing mutating operation. An operation that opts MCP in
 must also be low-risk, a `{workspace_id}` route answering JSON, never
-`secret_once`, never need `identity:*`, `workspaces:write`, `workspaces:admin`
-or `admin:access`, and, when it changes data, name an MCP undo or be the undo
-of one.
+`secret_once`, need only MCP scopes (`kernel::operations::MCP_SCOPES`, an
+allowlist), name each input once, and, when it changes data, name an MCP
+undo or be a reversal `cargo xtask arch` lists with its reason.
 
 **Calling an operation from inside.** Automation, the assistant and MCP
 agents run built-in behaviour with `kernel::operations::invoke(&state, Invocation)`:
@@ -595,7 +595,28 @@ the other's tokens (the kernel's `TokenVerifier::for_audience`), and an MCP
 token holds only scopes a third party may hold, whoever the client is.
 `/.well-known/oauth-protected-resource/api` and `…/mcp` describe them
 (RFC 9728), and the API's Bearer challenges point at the first, so an MCP
-agent that knows only the API's URL finds the issuer. Endpoints anyone can call are
+agent that knows only the API's URL finds the issuer.
+
+**The MCP server** (`crates/modules/mcp`, campbooks-cloud#426) is a second
+resource of the same issuer, `<origin>/mcp`, with its own audience (a token
+for one resource is refused by the other) and metadata at
+`/.well-known/oauth-protected-resource/mcp`. It is MCP's Streamable HTTP
+transport, stateless and JSON only, hand-rolled: one JSON-RPC message per
+`POST /mcp`, no session, no event stream (`GET` is 405). Every POST carries
+a bearer token verified by the API's verifier (revocation included) for that
+audience, bound to the one workspace the person allowed the agent in (or a
+workspace's own client); an `Origin` other than the instance's is 403. Its
+tools are generated from the catalogue, one per operation opting MCP in
+(`tasks.create` is the tool `tasks_create`, its input schema the operation's
+path, query and body inputs as one object), and a token sees and calls only
+those its scopes allow. A call runs `invoke` as `Caller::Mcp` in the bound
+workspace: exactly the power of the same operation over the API, never a
+send, nothing that reaches other people, and a change's result names the
+tool that takes it back; tokens need MCP scopes only (`campbooks_mcp::tools::ALLOWED_SCOPES`). The module adds no operation and owns no schema; the
+server merges its router when the issuer runs, unless
+`CAMPBOOKS_MCP__ENABLED=off`.
+
+Endpoints anyone can call are
 rate-limited per client address through `kernel::rate_limit`, whose
 counters the runtime role reaches only through the kernel's
 `kernel.take_rate_limit` and `kernel.prune_rate_limits` functions.

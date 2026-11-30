@@ -85,6 +85,10 @@ pub struct Issuer {
     /// `<public origin>/mcp`, the `aud` of a token a client asked for it.
     /// A token for one resource is never accepted by the other.
     pub mcp_resource: String,
+    /// Whether the MCP server is served (`CAMPBOOKS_MCP__ENABLED`, on unless
+    /// plainly off): when off, the issuer mints nothing for `mcp_resource`
+    /// (`invalid_target`) and serves no metadata for it (404).
+    pub mcp_served: bool,
     /// The API's scope catalogue: what first-party clients may ask for
     /// (third parties: all but `identity:*`).
     pub api_scopes: Vec<ScopeInfo>,
@@ -246,6 +250,7 @@ impl Deps {
             upstreams,
             resource,
             mcp_resource,
+            mcp_served: mcp_served(figment),
             api_scopes: api_scopes.to_vec(),
             fetcher: Arc::new(Guarded),
             document_failures: Failures::default(),
@@ -255,6 +260,24 @@ impl Deps {
             issuer: Some(Arc::new(issuer)),
         })
     }
+}
+
+/// Whether `CAMPBOOKS_MCP__ENABLED` leaves the MCP server on: off only when
+/// it says so plainly (`off`, `false`, `0`, `no`); anything else, a missing
+/// or oddly shaped value included, is on and never stops the server. The
+/// server reads the same switch to serve `/mcp`.
+pub fn mcp_served(figment: &Figment) -> bool {
+    let value: Option<serde_json::Value> = figment.extract_inner("mcp.enabled").ok();
+    let off = match value {
+        Some(serde_json::Value::Bool(on)) => !on,
+        Some(serde_json::Value::String(text)) => matches!(
+            text.trim().to_ascii_lowercase().as_str(),
+            "false" | "0" | "no" | "off"
+        ),
+        Some(serde_json::Value::Number(number)) => number.as_i64() == Some(0),
+        _ => false,
+    };
+    !off
 }
 
 /// `CAMPBOOKS_OAUTH__*`: whether apps may register themselves. Both off by
