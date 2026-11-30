@@ -128,9 +128,10 @@ impl Actor {
     }
 }
 
-/// The client ids of Campbooks' own apps: the web app and the desktop and
-/// mobile app.
-pub const FIRST_PARTY_CLIENT_IDS: [&str; 2] = ["campbooks-web", "campbooks-native"];
+/// The client ids of Campbooks' own apps: the web app, the desktop and
+/// mobile app, and the terminal.
+pub const FIRST_PARTY_CLIENT_IDS: [&str; 3] =
+    ["campbooks-web", "campbooks-native", "campbooks-cli"];
 
 /// `id`, when it is a client id Campbooks minted and so may be recorded: one
 /// of its own apps ([`FIRST_PARTY_CLIENT_IDS`]), a workspace's app (`cb_`),

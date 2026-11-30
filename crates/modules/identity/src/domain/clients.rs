@@ -5,7 +5,9 @@
 //!   is derived from the instance secret: a fresh install needs no
 //!   provisioning step. `campbooks-web` is the server's own BFF;
 //!   `campbooks-native` the desktop and mobile apps (a public client that
-//!   always shows the consent screen, RFC 8252 §8.6).
+//!   always shows the consent screen, RFC 8252 §8.6); `campbooks-cli` the
+//!   terminal client (the same, loopback only, and with no account-level
+//!   scope).
 //! - **Stored** clients (`identity.clients`, slice S4): a workspace's own
 //!   integrations, clients registered dynamically (RFC 7591), clients
 //!   known by their metadata document, and instance apps an instance
@@ -41,6 +43,9 @@ pub const NATIVE_LOOPBACK_PATH: &str = "/callback";
 /// The native client's private-use URI scheme redirect (RFC 8252 §7.1).
 pub const NATIVE_SCHEME_REDIRECT: &str = "com.notacamp.campbooks:/oauth/callback";
 
+/// The terminal client (`campbooks login`): a public client using PKCE,
+/// first-party but capped to the scopes a third party may hold.
+pub const CLI_CLIENT_ID: &str = "campbooks-cli";
 /// The prefix of every `identity:*` scope: a person's account, its ways in
 /// and the workspace's clients. Only Campbooks' own clients may hold them.
 const FIRST_PARTY_ONLY_PREFIX: &str = "identity:";
@@ -121,8 +126,9 @@ pub struct Client {
     pub redirect_uris: Vec<String>,
     /// Grant types it may use.
     pub grant_types: Vec<String>,
-    /// The API scopes it may ask for; `None` for first-party clients (every
-    /// scope of the catalogue). An instance app's is its whole ceiling, the
+    /// The API scopes it may ask for; `None` for the web and native clients
+    /// (every scope of the catalogue), the third-party ones for the terminal
+    /// client. An instance app's is its whole ceiling, the
     /// OIDC scopes included.
     pub allowed_scopes: Option<Vec<String>>,
     /// Where it may send the browser after logout.
@@ -357,8 +363,13 @@ pub struct Clients {
 
 impl Clients {
     /// The first-party clients of the instance at `origin`; the web client's
-    /// secret is `web_secret`.
-    pub fn first_party(origin: &str, web_secret: SecretString) -> Self {
+    /// secret is `web_secret`. `catalogue` is the API's scope catalogue: the
+    /// terminal client may ask for the scopes of it a third party may hold.
+    pub fn first_party(
+        origin: &str,
+        web_secret: SecretString,
+        catalogue: &[ScopeInfo],
+    ) -> Self {
         let code = vec!["authorization_code".to_owned(), "refresh_token".to_owned()];
         Self {
             dynamic: false,
@@ -391,8 +402,25 @@ impl Clients {
                         format!("http://[::1]{NATIVE_LOOPBACK_PATH}"),
                         NATIVE_SCHEME_REDIRECT.to_owned(),
                     ],
-                    grant_types: code,
+                    grant_types: code.clone(),
                     allowed_scopes: None,
+                    post_logout_redirect_uris: Vec::new(),
+                    refresh_idle: NATIVE_REFRESH.0,
+                    refresh_absolute: NATIVE_REFRESH.1,
+                },
+                Client {
+                    id: CLI_CLIENT_ID.to_owned(),
+                    kind: Kind::FirstParty,
+                    name: "Campbooks CLI".to_owned(),
+                    workspace: None,
+                    logo_uri: None,
+                    authentication: Authentication::None,
+                    redirect_uris: vec![
+                        format!("http://127.0.0.1{NATIVE_LOOPBACK_PATH}"),
+                        format!("http://[::1]{NATIVE_LOOPBACK_PATH}"),
+                    ],
+                    grant_types: code,
+                    allowed_scopes: Some(third_party_scopes(catalogue)),
                     post_logout_redirect_uris: Vec::new(),
                     refresh_idle: NATIVE_REFRESH.0,
                     refresh_absolute: NATIVE_REFRESH.1,
@@ -613,8 +641,33 @@ pub async fn touch(db: &PgPool, id: &str, now: DateTime<Utc>) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// A catalogue with account-level scopes next to ordinary ones.
+    fn catalogue() -> Vec<ScopeInfo> {
+        [
+            "conversations:read",
+            "conversations:write",
+            "tasks:read",
+            "workspaces:read",
+            "workspaces:write",
+            "workspaces:admin",
+            "identity:read",
+            "identity:write",
+            campbooks_kernel::admin::ACCESS_SCOPE,
+        ]
+        .into_iter()
+        .map(|name| ScopeInfo {
+            name,
+            description: "",
+        })
+        .collect()
+    }
+
     fn clients() -> Clients {
-        Clients::first_party("https://app.example.com", SecretString::from("s3cret"))
+        Clients::first_party(
+            "https://app.example.com",
+            SecretString::from("s3cret"),
+            &catalogue(),
+        )
     }
 
     fn public(redirects: &[&str]) -> Client {
@@ -673,6 +726,56 @@ mod tests {
             assert!(!native.accepts_redirect(bad), "{bad}");
         }
         assert!(native.needs_consent() && !native.binds_workspace());
+    }
+
+    #[test]
+    fn the_cli_is_a_public_loopback_only_client_with_a_scope_ceiling() {
+        let clients = clients();
+        let cli = clients.first_party_client(CLI_CLIENT_ID).unwrap();
+        assert_eq!(cli.name, "Campbooks CLI");
+        assert!(cli.is_first_party() && !cli.is_confidential());
+        assert!(cli.needs_consent(), "asked every time");
+        assert!(!cli.binds_workspace());
+        assert!(cli.authenticates(None) && !cli.authenticates(Some("x")));
+        for good in [
+            "http://127.0.0.1:53124/callback",
+            "http://127.0.0.1/callback",
+            "http://[::1]:8000/callback",
+        ] {
+            assert!(cli.accepts_redirect(good), "{good}");
+        }
+        for bad in [
+            NATIVE_SCHEME_REDIRECT,
+            "https://127.0.0.1:53124/callback",
+            "https://app.example.com/callback",
+            "http://localhost:53124/callback",
+            "http://127.0.0.1:53124/other",
+        ] {
+            assert!(!cli.accepts_redirect(bad), "{bad}");
+        }
+        let catalogue = catalogue();
+        for scope in [
+            "openid",
+            "email",
+            "profile",
+            "offline_access",
+            "conversations:read",
+            "conversations:write",
+            "tasks:read",
+            "workspaces:read",
+        ] {
+            assert!(cli.may_ask_for(scope, &catalogue), "{scope}");
+        }
+        for scope in [
+            "identity:read",
+            "identity:write",
+            "workspaces:write",
+            "workspaces:admin",
+            campbooks_kernel::admin::ACCESS_SCOPE,
+            "not:a_scope",
+        ] {
+            assert!(!cli.may_ask_for(scope, &catalogue), "{scope}");
+        }
     }
 
     #[test]

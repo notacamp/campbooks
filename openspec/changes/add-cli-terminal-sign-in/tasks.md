@@ -1,9 +1,9 @@
 ## 1. Identity: the `campbooks-cli` client
 
-- [ ] 1.1 `domain/clients.rs`: add `CLI_CLIENT_ID = "campbooks-cli"` and the client (public, loopback `/callback` on `127.0.0.1` and `[::1]` only, code + refresh, native refresh lifetimes, `allowed_scopes = third_party_scopes(catalogue)`). `Clients::first_party` takes the scope catalogue; update `deps.rs` and the test constructors.
-- [ ] 1.2 `domain/tracked.rs`: add the id to `FIRST_PARTY_CLIENT_IDS` (and to `client_kind_of`), and update its test.
-- [ ] 1.3 Unit tests in `domain/clients.rs`: the CLI may ask for `conversations:read` and the OIDC scopes, never `identity:*`, `workspaces:write`, `workspaces:admin` or `admin:access`; it needs consent; it binds no workspace; it isn't confidential.
-- [ ] 1.4 Flow tests in `clients_tests.rs`: consent every time over loopback (any port); the token's `aud` is the API with no `workspace_id`; `identity:read` gives `invalid_scope`; an `https` or custom-scheme redirect gives 400; the consent request names "Campbooks CLI" as verified.
+- [x] 1.1 `domain/clients.rs`: add `CLI_CLIENT_ID = "campbooks-cli"` and the client (public, loopback `/callback` on `127.0.0.1` and `[::1]` only, code + refresh, native refresh lifetimes, `allowed_scopes = third_party_scopes(catalogue)`). `Clients::first_party` takes the scope catalogue; update `deps.rs` and the test constructors.
+- [x] 1.2 `domain/tracked.rs`: add the id to `FIRST_PARTY_CLIENT_IDS` (and to `client_kind_of`), and update its test.
+- [x] 1.3 Unit tests in `domain/clients.rs`: the CLI may ask for `conversations:read` and the OIDC scopes, never `identity:*`, `workspaces:write`, `workspaces:admin` or `admin:access`; it needs consent; it binds no workspace; it isn't confidential.
+- [x] 1.4 Flow tests in `clients_tests.rs`: consent every time over loopback (any port); the token's `aud` is the API with no `workspace_id`; `identity:read` gives `invalid_scope`; an `https` or custom-scheme redirect gives 400; the consent request names "Campbooks CLI" as verified.
 
 ## 2. CLI crate
 

@@ -8,7 +8,7 @@ use axum::http::{Method, StatusCode};
 use sqlx::PgPool;
 
 use crate::{
-    domain::clients::NATIVE_CLIENT_ID,
+    domain::clients::{CLI_CLIENT_ID, NATIVE_CLIENT_ID},
     testkit::{FOREIGN, HOME, Kit, MEMBER_IN_HOME, MEMBER_ONLY, ORIGIN, Response, WORK, query},
     tracking_tests::{account_of, no_address, tracked},
 };
@@ -216,6 +216,64 @@ async fn the_native_app_is_asked_for_every_time_and_works_in_every_workspace(db:
     assert_eq!(issued[0].body["client_id"], NATIVE_CLIENT_ID);
     assert_eq!(issued[0].body["refresh_token_issued"], true);
     assert_eq!(issued[0].body["workspace_bound"], false);
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn the_cli_is_asked_every_time_over_loopback_and_holds_no_account_scope(db: PgPool) {
+    let kit = Kit::new(db).await;
+    kit.sign_up().await;
+
+    // Any loopback port, and the consent screen names the CLI as verified.
+    let (url, verifier) = Kit::authorize_url(
+        CLI_CLIENT_ID,
+        LOOPBACK,
+        "openid offline_access conversations:read",
+    );
+    let id = to_consent(&kit, &url).await;
+    let shown = kit.get(&format!("/auth/consent/{id}")).await;
+    assert_eq!(shown.status, StatusCode::OK, "{shown:?}");
+    assert_eq!(shown.json["client"]["name"], "Campbooks CLI");
+    assert_eq!(shown.json["client"]["verified"], true);
+    assert_eq!(shown.json["client"]["device"], true);
+    assert_eq!(shown.json["binds_workspace"], false);
+    assert_eq!(shown.json["remembered"], false);
+
+    let code = allow(&kit, &id, None).await;
+    let tokens = redeem_public(&kit, CLI_CLIENT_ID, &code, LOOPBACK, &verifier).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{tokens:?}");
+    assert!(tokens.json["refresh_token"].is_string());
+    let (_, claims) = Kit::decode(tokens.json["access_token"].as_str().unwrap_or_default());
+    assert_eq!(claims["aud"], RESOURCE);
+    assert_eq!(claims["client_id"], CLI_CLIENT_ID);
+    assert!(claims.get("workspace_id").is_none(), "{claims}");
+
+    // Asked again, on another port and loopback address, every time.
+    let (again, _) = Kit::authorize_url(CLI_CLIENT_ID, "http://[::1]:9999/callback", "openid");
+    to_consent(&kit, &again).await;
+
+    // Never an account-level scope: back to the redirect, no screen.
+    for scope in ["identity:read", "workspaces:write", "admin:access"] {
+        let (asks, _) = Kit::authorize_url(CLI_CLIENT_ID, LOOPBACK, scope);
+        let refused = kit.get(&asks).await;
+        assert!(
+            refused.location().starts_with("http://127.0.0.1:53124/callback"),
+            "{scope}: {refused:?}"
+        );
+        assert_eq!(refused.location_query()["error"], "invalid_scope", "{scope}");
+    }
+
+    // It never registers an `https` redirect or the native custom scheme:
+    // 400, never a redirect.
+    for redirect in [
+        AGENT_CALLBACK,
+        "com.notacamp.campbooks:/oauth/callback",
+        "http://localhost:53124/callback",
+    ] {
+        let (url, _) = Kit::authorize_url(CLI_CLIENT_ID, redirect, "openid");
+        let refused = kit.get(&url).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{redirect}");
+        assert_eq!(refused.json["code"], "invalid_redirect_uri", "{redirect}");
+    }
 }
 
 /// Authorize the native app again (asked every time), allow, redeem: its
