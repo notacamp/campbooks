@@ -253,6 +253,7 @@ responses:
         .undo("conversations.unarchive")               // the inverse, itself an operation
         .automation()                                  // rules may call it
         .assistant()                                   // the assistant may call it
+        .mcp()                                         // AI agents may call it, over MCP
         .records(["conversations.thread"])))),         // the record types it touches
     responses(…),
 )]
@@ -267,13 +268,23 @@ offers; shortcuts and labels belong to the client, keyed by `operationId`.
 prefixed by the module whose router serves it (and unique), a complete
 `x-campbooks` block whose `records` are the module's own, explicit security,
 `mutates` matching the method (POST/PUT/PATCH/DELETE vs GET/HEAD), and an
-`undo` naming an existing mutating operation.
+`undo` naming an existing mutating operation. An operation that opts MCP in
+must also be low-risk, a `{workspace_id}` route answering JSON, never
+`secret_once`, never need `identity:*`, `workspaces:write`, `workspaces:admin`
+or `admin:access`, and, when it changes data, name an MCP undo or be the undo
+of one.
 
-**Calling an operation from inside.** Automation, the assistant and MCP run
-built-in behaviour with `kernel::operations::invoke(&state, Invocation)`:
-the `operationId`, the input (path parameters by name; the rest is the JSON
-body, or the query for operations without one), the principal it acts for,
-the caller kind and, for `{workspace_id}` routes, the workspace. The kernel
+**Calling an operation from inside.** Automation, the assistant and MCP
+agents run built-in behaviour with `kernel::operations::invoke(&state, Invocation)`:
+the `operationId`, the input (path parameters by name; with a JSON body, its
+declared query parameters go to the query and the rest is the body; without
+one, the rest is the query), the principal it acts for, the caller kind
+(`Caller::Automation`, `Assistant` or `Mcp`) and, for `{workspace_id}`
+routes, the workspace. A handler sees who invoked it
+(`Workspace::invoked_by`), so a step that must be the person's own click
+(sending mail, saying yes to a rule) refuses every invoked call; each kind
+has its own rate-limit bucket, and what it tracks names it as the actor
+(`assistant`, `automation`, `agent`), on behalf of the person. The kernel
 refuses operations that do not opt the caller in, unconfirmed high-risk
 calls, and mutating calls without an idempotency key; then it dispatches a
 request through the very router HTTP traffic reaches, with the principal
