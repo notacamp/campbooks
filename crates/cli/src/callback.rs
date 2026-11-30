@@ -354,8 +354,8 @@ mod tests {
 
         let other_path = exchange(port, b"GET /steal?code=x HTTP/1.1\r\n\r\n").await;
         assert!(other_path.starts_with("HTTP/1.1 404"), "{other_path}");
-        let post = exchange(port, b"POST /callback HTTP/1.1\r\n\r\n").await;
-        assert!(post.starts_with("HTTP/1.1 404"), "{post}");
+        let wrong_method = exchange(port, b"POST /callback HTTP/1.1\r\n\r\n").await;
+        assert!(wrong_method.starts_with("HTTP/1.1 404"), "{wrong_method}");
         let forged = exchange(
             port,
             b"GET /callback?code=x&state=nope&iss=https%3A%2F%2Fapp.example.com HTTP/1.1\r\n\r\n",

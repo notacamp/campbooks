@@ -409,11 +409,11 @@ impl Machine {
 
     async fn run(&self, args: &[&str]) -> Run {
         let (out, err) = (SharedBuf::default(), SharedBuf::default());
-        let argv = std::iter::once("campbooks")
+        let words = std::iter::once("campbooks")
             .chain(args.iter().copied())
             .map(Into::into)
             .collect();
-        let code = execute(argv, self.runtime(&out, &err)).await;
+        let code = execute(words, self.runtime(&out, &err)).await;
         Run {
             code,
             out: out.text(),
@@ -452,6 +452,10 @@ async fn signed_in() -> (Machine, Instance) {
 // ------------------------------------------------------------------- tests
 
 #[tokio::test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario read top to bottom: sign in, use, sign out"
+)]
 async fn signing_in_and_using_the_cli_end_to_end() {
     let instance = Instance::start().await;
     let machine = Machine::new().with_browser(browser(&instance.idp, Visit::Allow));
