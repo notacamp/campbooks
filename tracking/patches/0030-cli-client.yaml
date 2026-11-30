@@ -9,7 +9,7 @@ changelog:
   - date: "2026-11-30"
     plan_version: 30
     change: "The terminal client (campbooks-cloud#427): campbooks-cli joins every client-id pattern and the client actor's description; no new event."
-    pr: "#744"
+    pr: "#739"
 
 properties:
   - { event: "identity.client_removed", version: 1, property: "client_id", type: "code", required: true, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "The client's id." }
