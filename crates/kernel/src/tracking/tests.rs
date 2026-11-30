@@ -380,6 +380,7 @@ fn only_client_ids_campbooks_minted_are_recorded() {
     for minted in [
         "campbooks-web",
         "campbooks-native",
+        "campbooks-cli",
         SYNC_APP,
         "dcr_abcdefghijklmnopqrst-_",
         "app_abcdefghijklmnopqrst-_",

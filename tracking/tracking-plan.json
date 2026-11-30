@@ -7,7 +7,7 @@
     },
     {
       "description": "An app acting on its own behalf (client credentials).",
-      "id_is": "the OAuth client id when Campbooks minted it (campbooks-web, campbooks-native, cb_…, dcr_…, app_…); none for any other client (one known by its metadata document has a URL for an id)",
+      "id_is": "the OAuth client id when Campbooks minted it (campbooks-web, campbooks-native, campbooks-cli, cb_…, dcr_…, app_…); none for any other client (one known by its metadata document has a URL for an id)",
       "type": "client"
     },
     {
@@ -198,6 +198,12 @@
       "date": "2026-11-30",
       "plan_version": 31,
       "pr": "#741"
+    },
+    {
+      "change": "The terminal client (campbooks-cloud#427): campbooks-cli joins every client-id pattern and the client actor's description; no new event.",
+      "date": "2026-11-30",
+      "plan_version": 32,
+      "pr": "#739"
     }
   ],
   "coverage": [
@@ -13816,7 +13822,7 @@
             "properties": {
               "client_id": {
                 "description": "Its client id, when Campbooks minted it; absent for a metadata-document client, whose id is a URL.",
-                "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+                "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
                 "type": "string",
                 "x-classification": "id"
               },
@@ -13913,7 +13919,7 @@
           },
           "client_id": {
             "description": "The client's id.",
-            "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+            "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
             "type": "string",
             "x-classification": "id"
           },
@@ -13960,7 +13966,7 @@
             "properties": {
               "client_id": {
                 "description": "Its client id, when Campbooks minted it; absent for a metadata-document client, whose id is a URL.",
-                "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+                "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
                 "type": "string",
                 "x-classification": "id"
               },
@@ -14113,7 +14119,7 @@
           },
           "client_id": {
             "description": "Its client id, when Campbooks minted it; absent for a metadata-document client.",
-            "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+            "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
             "type": "string",
             "x-classification": "id"
           },
@@ -14178,7 +14184,7 @@
               },
               "client_id": {
                 "description": "The client it lets in, when Campbooks minted its id; absent for a metadata-document client.",
-                "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+                "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
                 "type": "string",
                 "x-classification": "id"
               },
@@ -14283,7 +14289,7 @@
               },
               "client_id": {
                 "description": "The client it lets in, when Campbooks minted its id; absent for a metadata-document client.",
-                "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+                "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
                 "type": "string",
                 "x-classification": "id"
               },
@@ -14418,7 +14424,7 @@
             "properties": {
               "client_id": {
                 "description": "Its client id, when Campbooks minted it; absent for a metadata-document client, whose id is a URL.",
-                "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+                "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
                 "type": "string",
                 "x-classification": "id"
               },
@@ -14624,7 +14630,7 @@
             "properties": {
               "client_id": {
                 "description": "Its client id, when Campbooks minted it; absent for a metadata-document client, whose id is a URL.",
-                "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+                "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
                 "type": "string",
                 "x-classification": "id"
               },
@@ -14763,7 +14769,7 @@
             "properties": {
               "client_id": {
                 "description": "Its client id, when Campbooks minted it; absent for a metadata-document client, whose id is a URL.",
-                "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+                "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
                 "type": "string",
                 "x-classification": "id"
               },
@@ -15222,7 +15228,7 @@
           },
           "client_id": {
             "description": "Its client id, when Campbooks minted it; absent for a metadata-document client.",
-            "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+            "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
             "type": "string",
             "x-classification": "id"
           },
@@ -15277,7 +15283,7 @@
           },
           "client_id": {
             "description": "Its client id, when Campbooks minted it; absent for a metadata-document client.",
-            "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+            "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
             "type": "string",
             "x-classification": "id"
           },
@@ -15649,7 +15655,7 @@
           },
           "client_id": {
             "description": "Its client id, when Campbooks minted it; absent for a metadata-document client.",
-            "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+            "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
             "type": "string",
             "x-classification": "id"
           },
@@ -25624,7 +25630,7 @@
   ],
   "generated_by": "campbooks-tracking-plan",
   "plan_date": "2026-11-30",
-  "plan_version": 31,
+  "plan_version": 32,
   "properties": [
     {
       "classification": "operational",
@@ -27778,7 +27784,7 @@
       "example": "",
       "list": false,
       "of": "",
-      "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+      "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
       "property": "client_id",
       "required": true,
       "type": "code",
@@ -27882,7 +27888,7 @@
       "example": "",
       "list": false,
       "of": "",
-      "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+      "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
       "property": "client_id",
       "required": false,
       "type": "code",
@@ -28207,7 +28213,7 @@
       "example": "",
       "list": false,
       "of": "",
-      "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+      "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
       "property": "client_id",
       "required": false,
       "type": "code",
@@ -28246,7 +28252,7 @@
       "example": "",
       "list": false,
       "of": "",
-      "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+      "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
       "property": "client_id",
       "required": false,
       "type": "code",
@@ -28415,7 +28421,7 @@
       "example": "",
       "list": false,
       "of": "",
-      "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+      "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
       "property": "client_id",
       "required": false,
       "type": "code",
@@ -31768,7 +31774,7 @@
       "enum": "",
       "field": "client_id",
       "list": false,
-      "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+      "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
       "record": "identity.client",
       "required": false,
       "type": "code"
@@ -31867,7 +31873,7 @@
       "enum": "",
       "field": "client_id",
       "list": false,
-      "pattern": "^(campbooks-web|campbooks-native|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
+      "pattern": "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$",
       "record": "identity.consent",
       "required": false,
       "type": "code"
