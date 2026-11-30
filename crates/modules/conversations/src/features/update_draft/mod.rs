@@ -233,6 +233,7 @@ pub async fn update(
         })
         .await?;
     }
+    drafts::mark_whose(&mut tx, workspace.invoked_by, id).await?;
     tx.commit().await?;
     Ok(Json(draft))
 }
@@ -365,6 +366,15 @@ pub async fn delete(
     if !row.state()?.editable() {
         return Err(Error::Conflict(
             crate::MESSAGES.reason("draft_not_editable"),
+        ));
+    }
+    // An AI agent (the MCP server, campbooks-cloud#426) discards only a
+    // draft an agent wrote, never the member's.
+    if workspace.invoked_by == Some(campbooks_kernel::operations::Caller::Mcp)
+        && !drafts::made_by_agent(&mut tx, id).await?
+    {
+        return Err(Error::Conflict(
+            crate::MESSAGES.reason("draft_not_the_agents"),
         ));
     }
     // Tracked as it was, before it goes (campbooks-cloud#325).

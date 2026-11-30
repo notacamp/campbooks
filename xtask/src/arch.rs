@@ -628,7 +628,7 @@ pub fn check_operations(spec: &serde_json::Value, owners: &Owners) -> Vec<String
                 undos.push((id.to_owned(), undo));
             }
             if meta.as_ref().is_some_and(|m| m.mcp) {
-                check_mcp(&name, path, operation, &mut violations);
+                check_mcp(&name, path, operation, spec, &mut violations);
                 mcp.push((
                     id.to_owned(),
                     name.clone(),
@@ -665,44 +665,104 @@ pub fn check_operations(spec: &serde_json::Value, owners: &Owners) -> Vec<String
             Some(_) => {}
         }
     }
-    violations.extend(check_mcp_undos(&mcp));
+    violations.extend(check_mcp_undos(&mcp, &MCP_REVERSALS));
     violations
 }
 
-/// Scopes no MCP tool may require (`identity:*` is any identity scope):
-/// an agent never manages a person's account, a workspace, its apps or the
-/// instance. The MCP server refuses them too, whatever a token holds.
-pub const MCP_REFUSED_SCOPES: [&str; 4] = [
-    "identity:*",
-    "workspaces:write",
-    "workspaces:admin",
-    "admin:access",
+/// The scopes an MCP tool may require (campbooks-cloud#426): reading what a
+/// person sees in a workspace, and the changes the owner allowed agents.
+/// Everything else (`identity:*`, `workspaces:write`/`admin`,
+/// `admin:access`, `assistant:*`, `connectors:write`, `system:*` and any
+/// scope added later) is refused until it is listed here. The MCP server
+/// holds the same list. `conversations:send` covers drafts only: sending is
+/// high-risk, so never an agent's.
+pub const MCP_ALLOWED_SCOPES: [&str; 14] = [
+    "workspaces:read",
+    "conversations:read",
+    "pages:read",
+    "schedule:read",
+    "tasks:read",
+    "attention:read",
+    "search:read",
+    "connectors:read",
+    "conversations:write",
+    "conversations:send",
+    "pages:write",
+    "schedule:write",
+    "tasks:write",
+    "attention:write",
+];
+
+/// The MCP operations that change data with no MCP undo of their own, each
+/// allowed because it takes back another MCP operation, with why its own
+/// effect is safe for an agent. A reversal not listed here fails: an
+/// operation is not safe for agents just because something names it as its
+/// undo.
+pub const MCP_REVERSALS: [(&str, &str); 5] = [
+    (
+        "attention.unsnooze",
+        "takes back attention.snooze: the item is back where it was, for the person alone",
+    ),
+    (
+        "conversations.reopen_need",
+        "takes back confirm_need/resolve_need: the need is as it was, its correction withdrawn",
+    ),
+    (
+        "conversations.delete_draft",
+        "takes back create_draft; from an agent it discards only drafts an agent wrote \
+         (`made_by_agent`), never the person's",
+    ),
+    (
+        "conversations.remove_rule",
+        "takes back create_rule/restore_rule; from an agent it removes only a rule still \
+         proposed, and never puts back what a rule changed",
+    ),
+    (
+        "tasks.reopen",
+        "takes back tasks.done/not_needed: the task is open again, with its plan",
+    ),
 ];
 
 /// An operation an MCP agent may call (`x-campbooks.mcp`, campbooks-cloud#426)
 /// is one an agent bound to one workspace can run and read the answer of:
 /// its path names `{workspace_id}` (an agent's token reaches one workspace;
-/// account-wide routes answer it 404), its answer is shown more than once
-/// (never `secret_once`) and every successful answer is JSON (no event
-/// stream, no file). High risk is refused by [`check_risk`].
-fn check_mcp(name: &str, path: &str, operation: &serde_json::Value, violations: &mut Vec<String>) {
-    if !path.split('/').any(|segment| segment == "{workspace_id}") {
+/// account-wide routes answer it 404), it needs at least one bearer scope,
+/// every one of them in [`MCP_ALLOWED_SCOPES`], its answer is shown more
+/// than once (never `secret_once`), every successful answer is JSON (no
+/// event stream, no file), and its inputs (path parameters but the
+/// workspace, query parameters and the JSON body's properties) have one name
+/// each, as a tool takes them in one object. High risk is refused by
+/// [`check_risk`].
+fn check_mcp(
+    name: &str,
+    path: &str,
+    operation: &serde_json::Value,
+    spec: &serde_json::Value,
+    violations: &mut Vec<String>,
+) {
+    let refuse = |violations: &mut Vec<String>, why: &str| {
         violations.push(format!(
-            "OpenAPI operation `{name}` opts `x-campbooks.mcp` in but is not in a workspace: an \
-             MCP agent's token reaches one workspace, so its tools are `{{workspace_id}}` routes"
+            "OpenAPI operation `{name}` opts `x-campbooks.mcp` in but {why}"
         ));
+    };
+    if !path.split('/').any(|segment| segment == "{workspace_id}") {
+        refuse(
+            violations,
+            "is not in a workspace: an MCP agent's token reaches one workspace, so its tools are \
+             `{workspace_id}` routes",
+        );
     }
     if operation["x-campbooks"]
         .get("secret_once")
         .and_then(serde_json::Value::as_bool)
         == Some(true)
     {
-        violations.push(format!(
-            "OpenAPI operation `{name}` opts `x-campbooks.mcp` in but shows a secret once: an \
-             agent never receives a secret"
-        ));
+        refuse(
+            violations,
+            "shows a secret once: an agent never receives a secret",
+        );
     }
-    let scopes = operation
+    let scopes: Vec<&str> = operation
         .get("security")
         .and_then(serde_json::Value::as_array)
         .into_iter()
@@ -711,18 +771,23 @@ fn check_mcp(name: &str, path: &str, operation: &serde_json::Value, violations: 
         .flat_map(|requirement| requirement.values())
         .filter_map(serde_json::Value::as_array)
         .flatten()
-        .filter_map(serde_json::Value::as_str);
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    if scopes.is_empty() {
+        refuse(
+            violations,
+            "requires no bearer scope: a tool is called with the scopes the person allowed",
+        );
+    }
     for scope in scopes {
-        if MCP_REFUSED_SCOPES.iter().any(|refused| {
-            scope == *refused
-                || refused
-                    .strip_suffix('*')
-                    .is_some_and(|p| scope.starts_with(p))
-        }) {
-            violations.push(format!(
-                "OpenAPI operation `{name}` opts `x-campbooks.mcp` in but requires `{scope}`: no \
-                 agent manages accounts, workspaces, apps or the instance"
-            ));
+        if !MCP_ALLOWED_SCOPES.contains(&scope) {
+            refuse(
+                violations,
+                &format!(
+                    "requires `{scope}`, which is not an MCP scope (`MCP_ALLOWED_SCOPES`): no \
+                     agent manages accounts, workspaces, apps, connections or the instance"
+                ),
+            );
         }
     }
     let responses = operation
@@ -742,48 +807,143 @@ fn check_mcp(name: &str, path: &str, operation: &serde_json::Value, violations: 
             .map(|(media, _)| media.as_str());
         for media in types {
             if media != "application/json" {
-                violations.push(format!(
-                    "OpenAPI operation `{name}` opts `x-campbooks.mcp` in but answers {status} \
-                     with `{media}`: an MCP tool answers JSON only"
-                ));
+                refuse(
+                    violations,
+                    &format!("answers {status} with `{media}`: an MCP tool answers JSON only"),
+                );
             }
         }
     }
+    for why in mcp_input_clashes(operation, spec) {
+        refuse(violations, &why);
+    }
+}
+
+/// Why `operation`'s inputs cannot be one tool input object: a name given
+/// twice (path parameters but the workspace, query parameters, the JSON
+/// body's properties), or a body that is not an object.
+fn mcp_input_clashes(operation: &serde_json::Value, spec: &serde_json::Value) -> Vec<String> {
+    let mut whys = Vec::new();
+    let mut inputs = BTreeSet::new();
+    let parameters = operation
+        .get("parameters")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten();
+    for parameter in parameters {
+        let input = parameter.get("name").and_then(serde_json::Value::as_str);
+        if let Some(input) = input.filter(|input| *input != "workspace_id")
+            && !inputs.insert(input.to_owned())
+        {
+            whys.push(format!("names its input `{input}` twice"));
+        }
+    }
+    if operation.get("requestBody").is_some() {
+        let body = operation
+            .pointer("/requestBody/content/application~1json/schema")
+            .map(|schema| resolved(schema, spec));
+        match body
+            .and_then(|body| body.get("properties"))
+            .and_then(serde_json::Value::as_object)
+        {
+            Some(fields) => {
+                for input in fields.keys() {
+                    if !inputs.insert(input.clone()) {
+                        whys.push(format!("names its input `{input}` in its body and its URL"));
+                    }
+                }
+            }
+            None if body
+                .and_then(|body| body.get("type"))
+                .and_then(serde_json::Value::as_str)
+                == Some("object") => {}
+            None => whys.push(
+                "takes a body that is not a JSON object: a tool's input is one object".to_owned(),
+            ),
+        }
+    }
+    whys
+}
+
+/// `schema`, following component references (`#/components/schemas/…`).
+fn resolved<'a>(
+    mut schema: &'a serde_json::Value,
+    spec: &'a serde_json::Value,
+) -> &'a serde_json::Value {
+    for _ in 0..16 {
+        let Some(name) = schema
+            .get("$ref")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
+        else {
+            break;
+        };
+        match spec.pointer(&format!("/components/schemas/{name}")) {
+            Some(component) => schema = component,
+            None => break,
+        }
+    }
+    schema
 }
 
 /// An MCP operation that changes something can be taken back by the agent:
-/// it names an undo that is itself an MCP operation, or it is the undo of
-/// another MCP operation (a reversal such as `tasks.reopen` or `pages.trash`,
-/// whose own undo, if any, agents need not have). The owner allowed agents low-risk changes that have an
-/// undo (campbooks-cloud#426).
-fn check_mcp_undos(mcp: &[(String, String, bool, Option<String>)]) -> Vec<String> {
+/// it names an undo that is itself an MCP operation, or it is one of the
+/// reversals listed with their reasons in [`MCP_REVERSALS`] and takes back
+/// an MCP operation. A listed reversal that is no longer one is reported.
+/// The owner allowed agents low-risk changes that have an undo
+/// (campbooks-cloud#426).
+fn check_mcp_undos(
+    mcp: &[(String, String, bool, Option<String>)],
+    reversals: &[(&str, &str)],
+) -> Vec<String> {
     let ids: BTreeSet<&str> = mcp.iter().map(|(id, ..)| id.as_str()).collect();
-    let reversals: BTreeSet<&str> = mcp
+    let undone: BTreeSet<&str> = mcp
         .iter()
         .filter_map(|(_, _, _, undo)| undo.as_deref())
         .collect();
+    let listed: BTreeSet<&str> = reversals.iter().map(|(id, _)| *id).collect();
     let mut violations = Vec::new();
     for (id, name, mutates, undo) in mcp {
-        if !mutates {
+        if !mutates || undo.as_deref().is_some_and(|undo| ids.contains(undo)) {
             continue;
         }
-        if reversals.contains(id.as_str()) {
-            // It takes back an MCP operation: the agent's way back already.
+        if listed.contains(id.as_str()) && undone.contains(id.as_str()) {
             continue;
         }
-        match undo {
-            Some(undo) if ids.contains(undo.as_str()) => {}
-            Some(undo) => violations.push(format!(
-                "OpenAPI operation `{name}` opts `x-campbooks.mcp` in, but its undo `{undo}` does \
-                 not: an agent must be able to take back what it changes"
-            )),
-            None => violations.push(format!(
-                "OpenAPI operation `{name}` opts `x-campbooks.mcp` in and changes data, but names \
-                 no undo and undoes no MCP operation: agents may make only changes they can take back"
-            )),
-        }
+        violations.push(format!(
+            "OpenAPI operation `{name}` opts `x-campbooks.mcp` in and changes data, but names no \
+             MCP undo{}: agents may make only changes they can take back (a reversal is allowed \
+             only when listed in `MCP_REVERSALS` with its reason, and taking back an MCP \
+             operation)",
+            undo.as_ref()
+                .map(|undo| format!(" (`{undo}` does not opt MCP in)"))
+                .unwrap_or_default()
+        ));
     }
     violations
+}
+
+/// Every reversal [`MCP_REVERSALS`] lists still takes back an MCP operation
+/// of `spec`: a stale entry is reported, so the list stays the reviewed set.
+pub fn check_mcp_reversals(spec: &serde_json::Value, reversals: &[(&str, &str)]) -> Vec<String> {
+    let undone: BTreeSet<&str> = spec
+        .get("paths")
+        .and_then(serde_json::Value::as_object)
+        .into_iter()
+        .flat_map(|paths| paths.values())
+        .filter_map(serde_json::Value::as_object)
+        .flat_map(|item| item.values())
+        .filter_map(|operation| operation.get("x-campbooks"))
+        .filter(|meta| meta.get("mcp").and_then(serde_json::Value::as_bool) == Some(true))
+        .filter_map(|meta| meta.get("undo").and_then(serde_json::Value::as_str))
+        .collect();
+    reversals
+        .iter()
+        .filter(|(id, _)| !undone.contains(id))
+        .map(|(id, _)| {
+            format!("`MCP_REVERSALS` lists `{id}`, which takes back no MCP operation: remove it")
+        })
+        .collect()
 }
 
 /// The words of a field name, lower-cased: split at `_`, `-`, `.`, a
@@ -2305,27 +2465,40 @@ mod tests {
     /// A catalogue where agents may list threads in a workspace, archive one
     /// and take that back.
     fn mcp_catalogue() -> (serde_json::Value, Owners) {
-        let mut list = meta(false);
-        list["mcp"] = serde_json::json!(true);
-        let mut archive = meta(true);
-        archive["undo"] = serde_json::json!("mail.unarchive");
-        archive["mcp"] = serde_json::json!(true);
-        let mut unarchive = meta(true);
-        unarchive["mcp"] = serde_json::json!(true);
+        let mcp = |mutates: bool, undo: Option<&str>| {
+            let mut meta = meta(mutates);
+            meta["mcp"] = serde_json::json!(true);
+            if let Some(undo) = undo {
+                meta["undo"] = serde_json::json!(undo);
+            }
+            meta
+        };
+        let read = serde_json::json!([{ "bearer": ["conversations:read"] }]);
+        let write = serde_json::json!([{ "bearer": ["conversations:write"] }]);
         let ok = serde_json::json!({ "200": { "content": { "application/json": {} } } });
         let spec = serde_json::json!({ "paths": {
             "/api/v1/w/{workspace_id}/threads": {
-                "get": { "operationId": "mail.list_threads", "x-campbooks": list,
-                    "security": [{ "bearer": ["mail:read"] }], "responses": ok },
+                "get": { "operationId": "mail.list_threads", "x-campbooks": mcp(false, None),
+                    "security": read,
+                    "parameters": [{ "name": "workspace_id", "in": "path" },
+                        { "name": "limit", "in": "query" }],
+                    "responses": ok },
             },
             "/api/v1/w/{workspace_id}/threads/{id}/archive": {
-                "post": { "operationId": "mail.archive", "x-campbooks": archive,
+                "post": { "operationId": "mail.archive",
+                    "x-campbooks": mcp(true, Some("mail.unarchive")), "security": write,
+                    "parameters": [{ "name": "id", "in": "path" }],
+                    "requestBody": { "content": { "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Archive" } } } },
                     "responses": { "204": {} } },
             },
             "/api/v1/w/{workspace_id}/threads/{id}/unarchive": {
-                "post": { "operationId": "mail.unarchive", "x-campbooks": unarchive },
+                "post": { "operationId": "mail.unarchive",
+                    "x-campbooks": mcp(true, Some("mail.archive")), "security": write },
             },
-        }});
+        }, "components": { "schemas": {
+            "Archive": { "type": "object", "properties": { "reason": { "type": "string" } } },
+        }}});
         let owners = owners(&[
             ("GET", "/api/v1/w/{workspace_id}/threads", "mail"),
             (
@@ -2338,30 +2511,32 @@ mod tests {
                 "/api/v1/w/{workspace_id}/threads/{id}/unarchive",
                 "mail",
             ),
+            ("GET", "/api/v1/threads", "mail"),
+            (
+                "POST",
+                "/api/v1/w/{workspace_id}/threads/{id}/purge",
+                "mail",
+            ),
+            ("POST", "/api/v1/w/{workspace_id}/threads/new", "mail"),
         ]);
         (spec, owners)
     }
 
     #[test]
-    fn mcp_operations_are_workspace_json_low_risk_and_undoable() {
+    fn mcp_operations_are_workspace_json_low_risk_scoped_and_undoable() {
         let (spec, owners) = mcp_catalogue();
         let v = check_operations(&spec, &owners);
         assert!(v.is_empty(), "{v:#?}");
         let archive = "/api/v1/w/{workspace_id}/threads/{id}/archive";
+        let unarchive = "/api/v1/w/{workspace_id}/threads/{id}/unarchive";
         let list = "/api/v1/w/{workspace_id}/threads";
         let one = |change: &dyn Fn(&mut serde_json::Value), expected: &str| {
             let mut changed = spec.clone();
             change(&mut changed);
-            let mut owners = owners.clone();
-            owners.insert(
-                ("GET".to_owned(), "/api/v1/threads".to_owned()),
-                "mail".to_owned(),
-            );
             let v = check_operations(&changed, &owners);
             assert_eq!(v.len(), 1, "{expected}: {v:#?}");
             assert!(v[0].contains(expected), "{expected}: {v:#?}");
         };
-        // High risk.
         one(
             &|s| {
                 let meta = &mut s["paths"][archive]["post"]["x-campbooks"];
@@ -2371,31 +2546,11 @@ mod tests {
             },
             "is high-risk and opts `x-campbooks.mcp` in",
         );
-        // Its undo is not an MCP operation.
+        // Its undo does not opt MCP in (and so is no longer checked itself).
         one(
-            &|s| {
-                s["paths"]["/api/v1/w/{workspace_id}/threads/{id}/unarchive"]["post"]["x-campbooks"]
-                    ["mcp"] = serde_json::json!(false);
-            },
-            "its undo `mail.unarchive` does not",
+            &|s| s["paths"][unarchive]["post"]["x-campbooks"]["mcp"] = serde_json::json!(false),
+            "(`mail.unarchive` does not opt MCP in)",
         );
-        // A reversal passes whatever its own undo: unarchive's undo is not MCP.
-        let mut reversal = spec.clone();
-        reversal["paths"]["/api/v1/w/{workspace_id}/threads/{id}/unarchive"]["post"]["x-campbooks"]
-            ["undo"] = serde_json::json!("mail.list_threads_again");
-        reversal["paths"]["/api/v1/w/{workspace_id}/again"] = serde_json::json!({
-            "post": { "operationId": "mail.list_threads_again", "x-campbooks": meta(true) },
-        });
-        let mut again = owners.clone();
-        again.insert(
-            (
-                "POST".to_owned(),
-                "/api/v1/w/{workspace_id}/again".to_owned(),
-            ),
-            "mail".to_owned(),
-        );
-        let v = check_operations(&reversal, &again);
-        assert!(v.is_empty(), "{v:#?}");
         // A change with no undo, that undoes nothing.
         one(
             &|s| {
@@ -2403,12 +2558,11 @@ mod tests {
                     .as_object_mut()
                     .unwrap()
                     .remove("undo");
-                s["paths"]["/api/v1/w/{workspace_id}/threads/{id}/unarchive"]["post"]["x-campbooks"]
-                    ["mcp"] = serde_json::json!(false);
+                s["paths"][unarchive]["post"]["x-campbooks"]["mcp"] = serde_json::json!(false);
             },
-            "names no undo and undoes no MCP operation",
+            "`POST /api/v1/w/{workspace_id}/threads/{id}/archive` opts `x-campbooks.mcp` in and \
+             changes data, but names no MCP undo",
         );
-        // Outside a workspace.
         one(
             &|s| {
                 let item = s["paths"].as_object_mut().unwrap().remove(list).unwrap();
@@ -2416,14 +2570,12 @@ mod tests {
             },
             "is not in a workspace",
         );
-        // A secret shown once.
         one(
             &|s| {
                 s["paths"][archive]["post"]["x-campbooks"]["secret_once"] = serde_json::json!(true);
             },
             "shows a secret once",
         );
-        // Not JSON.
         one(
             &|s| {
                 s["paths"][list]["get"]["responses"]["200"]["content"] =
@@ -2431,26 +2583,120 @@ mod tests {
             },
             "answers 200 with `text/event-stream`",
         );
-        // A scope no agent may use.
+        // Only the listed scopes: anything else, a future scope included.
         for scope in [
             "identity:read",
             "workspaces:write",
             "workspaces:admin",
             "admin:access",
+            "connectors:write",
+            "assistant:write",
+            "system:read",
+            "invoices:read",
         ] {
             one(
                 &|s| {
                     s["paths"][list]["get"]["security"] =
                         serde_json::json!([{ "bearer": [scope] }]);
                 },
-                &format!("requires `{scope}`"),
+                &format!("requires `{scope}`, which is not an MCP scope"),
             );
         }
-        // Not a boolean.
+        one(
+            &|s| s["paths"][list]["get"]["security"] = serde_json::json!([]),
+            "requires no bearer scope",
+        );
         one(
             &|s| s["paths"][list]["get"]["x-campbooks"]["mcp"] = serde_json::json!("yes"),
             "`x-campbooks.mcp` must be a boolean",
         );
+    }
+
+    #[test]
+    fn an_mcp_operations_inputs_are_one_object() {
+        let (spec, owners) = mcp_catalogue();
+        let list = "/api/v1/w/{workspace_id}/threads";
+        let one = |change: &dyn Fn(&mut serde_json::Value), expected: &str| {
+            let mut changed = spec.clone();
+            change(&mut changed);
+            let v = check_operations(&changed, &owners);
+            assert_eq!(v.len(), 1, "{expected}: {v:#?}");
+            assert!(v[0].contains(expected), "{expected}: {v:#?}");
+        };
+        // One name per input, across the URL and the body.
+        one(
+            &|s| {
+                s["components"]["schemas"]["Archive"]["properties"]["id"] =
+                    serde_json::json!({ "type": "string" });
+            },
+            "names its input `id` in its body and its URL",
+        );
+        one(
+            &|s| {
+                s["paths"][list]["get"]["parameters"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(serde_json::json!({ "name": "limit", "in": "query" }));
+            },
+            "names its input `limit` twice",
+        );
+        one(
+            &|s| {
+                s["components"]["schemas"]["Archive"] =
+                    serde_json::json!({ "type": "array", "items": {} });
+            },
+            "takes a body that is not a JSON object",
+        );
+    }
+
+    /// A destructive operation is not an agent's just because another MCP
+    /// operation names it as its undo: it must be listed, with its reason.
+    #[test]
+    fn a_reversal_reaches_agents_only_when_listed() {
+        let (mut spec, owners) = mcp_catalogue();
+        let mut create = meta(true);
+        create["mcp"] = serde_json::json!(true);
+        create["undo"] = serde_json::json!("mail.purge");
+        let mut purge = meta(true);
+        purge["mcp"] = serde_json::json!(true);
+        let write = serde_json::json!([{ "bearer": ["conversations:write"] }]);
+        spec["paths"]["/api/v1/w/{workspace_id}/threads/new"] = serde_json::json!({
+            "post": { "operationId": "mail.create", "x-campbooks": create, "security": write },
+        });
+        spec["paths"]["/api/v1/w/{workspace_id}/threads/{id}/purge"] = serde_json::json!({
+            "post": { "operationId": "mail.purge", "x-campbooks": purge, "security": write },
+        });
+        let v = check_operations(&spec, &owners);
+        assert_eq!(v.len(), 1, "{v:#?}");
+        assert!(
+            v[0].contains("`POST /api/v1/w/{workspace_id}/threads/{id}/purge`")
+                && v[0].contains("MCP_REVERSALS"),
+            "{v:#?}"
+        );
+        let mcp = [
+            (
+                "mail.create".to_owned(),
+                "create".to_owned(),
+                true,
+                Some("mail.purge".to_owned()),
+            ),
+            ("mail.purge".to_owned(), "purge".to_owned(), true, None),
+        ];
+        assert!(check_mcp_undos(&mcp, &[("mail.purge", "takes back mail.create")]).is_empty());
+        // Listed, but taking back nothing: refused all the same.
+        assert_eq!(
+            check_mcp_undos(&mcp[1..], &[("mail.purge", "why")]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_listed_reversal_that_takes_back_nothing_is_stale() {
+        let (spec, _) = mcp_catalogue();
+        assert!(check_mcp_reversals(&spec, &[("mail.unarchive", "why")]).is_empty());
+        let v = check_mcp_reversals(&spec, &[("mail.gone", "why")]);
+        assert_eq!(v.len(), 1, "{v:#?}");
+        assert!(v[0].contains("lists `mail.gone`"), "{v:#?}");
     }
 
     #[test]

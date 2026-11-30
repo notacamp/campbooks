@@ -23,10 +23,18 @@ automation, the assistant or MCP agents in (`automation`, `assistant` and
 whether an invocation is "confirmed" is said by the code making it. An
 operation with `mcp: true` SHALL be a route in a workspace (its path names
 `{workspace_id}`), SHALL NOT be `secret_once`, SHALL answer every success
-with `application/json` or no body, SHALL NOT require an `identity:*`,
-`workspaces:write`, `workspaces:admin` or `admin:access` scope, and, when
-it mutates, SHALL name an `undo` that itself has `mcp: true` or be the
-`undo` of an operation that has `mcp: true`. A mutating operation
+with `application/json` or no body, SHALL require at least one bearer
+scope, every one of them an MCP scope (`workspaces:read`,
+`conversations:read`, `pages:read`, `schedule:read`, `tasks:read`,
+`attention:read`, `search:read`, `connectors:read`, `conversations:write`,
+`conversations:send`, `pages:write`, `schedule:write`, `tasks:write`,
+`attention:write`; any other scope, one added later included, is refused),
+SHALL name each input once across its path parameters but the workspace,
+its query parameters and its JSON body's properties (a body being a JSON
+object), and, when it mutates, SHALL name an `undo` that itself has
+`mcp: true`, or be a reversal the architecture check lists with its reason
+that is the `undo` of an operation with `mcp: true`. A listed reversal that
+takes back no MCP operation SHALL be reported. A mutating operation
 whose answer below 400 has a field that looks like a secret, at any depth
 of its schema, or that redirects (a 3xx, whose `Location` may carry a
 ticket), SHALL declare `secret_once`, or the field (or `Location`) SHALL be
@@ -65,11 +73,15 @@ any violation.
 - **THEN** `cargo xtask arch` fails naming the operation and the caller kind
 
 #### Scenario: An MCP change an agent cannot take back
-- **WHEN** a mutating operation declares `x-campbooks.mcp: true` and its `undo` does not opt MCP in, or it names no undo and is the undo of no MCP operation
+- **WHEN** a mutating operation declares `x-campbooks.mcp: true` and its `undo` does not opt MCP in, or it names no undo and is not a listed reversal of an MCP operation
 - **THEN** `cargo xtask arch` fails naming the operation
 
+#### Scenario: A destructive undo
+- **WHEN** an MCP operation names as its undo a mutating operation that opts MCP in, has no undo of its own and is not listed as a reversal
+- **THEN** `cargo xtask arch` fails naming that undo, so it never reaches agents just by being an undo
+
 #### Scenario: An MCP operation outside a workspace, or not JSON
-- **WHEN** an operation with `x-campbooks.mcp: true` is not a `{workspace_id}` route, is `secret_once`, answers a success with `text/event-stream` or a file, or requires `workspaces:write`
+- **WHEN** an operation with `x-campbooks.mcp: true` is not a `{workspace_id}` route, is `secret_once`, answers a success with `text/event-stream` or a file, requires no scope or one outside the MCP scopes (`connectors:write`, `workspaces:write`, a new `invoices:read`), or names an input in both its URL and its body
 - **THEN** `cargo xtask arch` fails naming the operation and the rule
 
 #### Scenario: A secret-looking answer
@@ -83,7 +95,8 @@ workspace and an optional idempotency key, through the same router HTTP
 requests reach. The input's path parameters SHALL fill the path; when the
 operation declares a body, its declared query parameters SHALL go to the
 query string and the rest to the body, and otherwise the rest SHALL be the
-query string.
+query string. An MCP agent's call SHALL name a workspace equal to the one
+its principal is bound to, and is refused before dispatch otherwise.
 Before dispatching it SHALL refuse unknown operations, operations whose
 `x-campbooks` does not allow the caller kind, high-risk operations not
 confirmed by the user, and mutating operations without an idempotency key.
@@ -106,6 +119,10 @@ be attachable in-process.
 #### Scenario: A body and a query parameter
 - **WHEN** an MCP agent invokes an operation that takes a JSON body and a declared query parameter `version`, with both in its input
 - **THEN** `version` reaches the handler in the query string and the rest of the input as the body
+
+#### Scenario: An MCP agent in another workspace
+- **WHEN** an MCP agent bound to workspace Home is invoked for workspace Work, or for no workspace
+- **THEN** the call is refused before the handler runs
 
 #### Scenario: An MCP agent and an assistant-only operation
 - **WHEN** an MCP agent invokes an operation whose `x-campbooks.mcp` is false

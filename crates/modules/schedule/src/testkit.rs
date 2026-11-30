@@ -15,12 +15,13 @@ use axum::{
 };
 use campbooks_kernel::{
     AppState, DomainEvent, Error,
-    auth::{Principal, PrincipalKind},
+    auth::{Principal, PrincipalKind, Scope},
     authz::Catalogue,
     blobs::{BlobRef, BlobStore},
     config::BlobsConfig,
     db::BeginFor as _,
     jobs::{Registry, Worker, WorkerStats},
+    operations,
     tenancy::{Access, Membership, MembershipFuture, Role, UserId, WorkspaceId},
     testing::{self, TestIdp, TestResponse},
 };
@@ -118,6 +119,38 @@ impl Kit {
         let mut claims = self.idp.claims(ALL_SCOPES);
         claims["sub"] = sub.into();
         (self.idp.token(&claims), user)
+    }
+
+    /// Run `operation` by id as an AI agent through the MCP server
+    /// (`Caller::Mcp`) for member `sub`, its token bound to `workspace`
+    /// (campbooks-cloud#426): the module's routes composed as the server
+    /// composes them, never confirmed, with an idempotency key.
+    pub async fn as_agent(
+        &self,
+        sub: &str,
+        workspace: WorkspaceId,
+        (operation, input): (&str, serde_json::Value),
+    ) -> Result<operations::Output, operations::InvokeError> {
+        let state = operations::compose(crate::module().router, self.state.clone()).state;
+        let principal = Principal {
+            subject: sub.to_owned(),
+            kind: PrincipalKind::User,
+            client_id: Some("dcr_AAAAAAAAAAAAAAAAAAAAAA".to_owned()),
+            scopes: ALL_SCOPES.split(' ').map(Scope::new).collect(),
+            workspace: Some(workspace.to_string()),
+            email: None,
+            email_verified: false,
+            name: None,
+            expires_at: None,
+            issued_at: None,
+            auth_time: None,
+            sign_in: None,
+        };
+        let invocation =
+            operations::Invocation::new(operations::Caller::Mcp, principal, operation, input)
+                .in_workspace(workspace.to_string())
+                .idempotency_key(sqlx::types::Uuid::now_v7().to_string());
+        operations::invoke(&state, invocation).await
     }
 
     /// Store `document` as a JSON blob of `workspace`.

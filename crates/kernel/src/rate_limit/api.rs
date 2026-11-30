@@ -383,4 +383,57 @@ mod tests {
             assert_eq!(off.limit(class), None, "{}", class.as_str());
         }
     }
+
+    fn person(client: &str) -> Principal {
+        Principal {
+            subject: "ana".to_owned(),
+            kind: PrincipalKind::User,
+            client_id: Some(client.to_owned()),
+            scopes: std::collections::BTreeSet::new(),
+            workspace: Some("w".to_owned()),
+            email: None,
+            email_verified: false,
+            name: None,
+            expires_at: None,
+            issued_at: None,
+            auth_time: None,
+            sign_in: None,
+        }
+    }
+
+    /// A busy agent: an MCP agent's reads are counted per (person, agent),
+    /// so it stops while the person's own app, the assistant and another
+    /// agent of hers still read.
+    #[tokio::test]
+    async fn an_mcp_agent_has_a_budget_of_its_own() {
+        let config = RateLimitsConfig {
+            reads: 2,
+            ..RateLimitsConfig::default()
+        };
+        let state = crate::testing::state(crate::testing::unreachable_pool()).with_api_limits(
+            ApiLimits::with_clock(
+                &config,
+                Arc::new(crate::clock::FixedClock::new(chrono::Utc::now())),
+            ),
+        );
+        let limits = CallerLimits::api(&state, Arc::new(Catalogue::default()));
+        let agent = "dcr_AAAAAAAAAAAAAAAAAAAAAA";
+        let other = "dcr_BBBBBBBBBBBBBBBBBBBBBB";
+        let read = |principal: Principal, via: Via| {
+            let limits = limits.clone();
+            async move { limits.count(Class::Read, &principal, via, "m.r").await }
+        };
+        for _ in 0..2 {
+            read(person(agent), Via::Mcp).await.unwrap();
+        }
+        assert!(matches!(
+            read(person(agent), Via::Mcp).await,
+            Err(Error::RateLimited { .. })
+        ));
+        // The same app over the API, another agent, the assistant: their own.
+        read(person(agent), Via::App).await.unwrap();
+        read(person(other), Via::Mcp).await.unwrap();
+        read(person(agent), Via::Assistant).await.unwrap();
+        read(person("campbooks-web"), Via::App).await.unwrap();
+    }
 }

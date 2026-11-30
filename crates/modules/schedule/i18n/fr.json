@@ -17,6 +17,7 @@
     "not_on_campbooks": "Seul un événement de votre calendrier Campbooks peut être ajouté à un calendrier d’un fournisseur, et seulement à un autre.",
     "not_pushed": "Cet événement n’a pas été ajouté depuis votre calendrier Campbooks.",
     "nothing_to_change": "Dites ce qu’il faut changer.",
-    "series_not_editable": "Une série se modifie une occurrence à la fois. Indiquez l’occurrence."
+    "series_not_editable": "Une série se modifie une occurrence à la fois. Indiquez l’occurrence.",
+    "event_has_guests": "D’autres personnes participent à cet événement : un agent d’IA ne peut ni le modifier, ni le supprimer, ni le rétablir. Faites-le vous-même dans Campbooks."
   }
 }

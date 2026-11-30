@@ -487,3 +487,78 @@ async fn a_small_draft_moves_to_a_mailbox_that_carries_less(db: PgPool) {
     assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.json);
     assert_eq!(moved.json["attachments"].as_array().unwrap().len(), 1);
 }
+
+/// An AI agent (the MCP server) discards only a draft an agent wrote; the
+/// member's own draft, or an agent's draft the member saved since, stays
+/// (campbooks-cloud#426).
+#[sqlx::test(migrations = "../../../migrations")]
+async fn an_agent_discards_only_the_drafts_an_agent_wrote(db: PgPool) {
+    let w = world(db).await;
+    let discard = |id: String| {
+        let w = &w;
+        async move {
+            w.kit
+                .as_agent(
+                    "sam",
+                    w.workspace,
+                    ("conversations.delete_draft", json!({"draft_id": id})),
+                )
+                .await
+        }
+    };
+    let refused = |result: Result<_, InvokeError>| match result {
+        Err(InvokeError::Failed {
+            status, problem, ..
+        }) => {
+            assert_eq!(status, StatusCode::CONFLICT, "{problem}");
+            assert_eq!(problem["code"], "draft_not_the_agents", "{problem}");
+        }
+        other => panic!("not refused: {other:?}"),
+    };
+    let write = || {
+        let w = &w;
+        async move {
+            let made = w
+                .kit
+                .as_agent(
+                    "sam",
+                    w.workspace,
+                    (
+                        "conversations.create_draft",
+                        json!({"kind": "new", "inbox_id": w.personal, "body": "Hello."}),
+                    ),
+                )
+                .await
+                .unwrap();
+            made.body["id"].as_str().unwrap().to_owned()
+        }
+    };
+
+    // Sam's own draft: refused, and still there.
+    let (uri, shown) = w.reply().await;
+    refused(discard(shown["id"].as_str().unwrap().to_owned()).await);
+    assert_eq!(w.kit.get(&w.sam, &uri).await.status, StatusCode::OK);
+
+    // One the agent wrote: discarded.
+    let id = write().await;
+    discard(id.clone()).await.unwrap();
+    let gone = w.kit.get(&w.sam, &format!("{}/{id}", w.drafts())).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+
+    // One the agent wrote and Sam saved: Sam's now.
+    let id = write().await;
+    let uri = format!("{}/{id}", w.drafts());
+    let shown = w.kit.get(&w.sam, &uri).await.json;
+    let saved = w
+        .kit
+        .patch(
+            &w.sam,
+            &uri,
+            json!({"version": shown["version"], "content_token": shown["content_token"],
+                "body": "Hello, Ana."}),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.json);
+    refused(discard(id).await);
+    assert_eq!(w.kit.get(&w.sam, &uri).await.status, StatusCode::OK);
+}

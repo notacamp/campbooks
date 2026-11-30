@@ -32,7 +32,6 @@ use crate::{
         .undo("conversations.not_spam")
         .automation()
         .assistant()
-        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -71,7 +70,6 @@ pub async fn report(
         .undo("conversations.report_spam")
         .automation()
         .assistant()
-        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

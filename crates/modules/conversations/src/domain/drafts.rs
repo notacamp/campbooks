@@ -428,6 +428,45 @@ pub fn attachment_bytes(attachments: &[StoredAttachment]) -> u64 {
     attachments.iter().map(|a| a.size).sum()
 }
 
+/// Record who wrote draft `id` last (campbooks-cloud#426): an AI agent
+/// (the MCP server) marks it as an agent's, the only kind an agent may
+/// discard; the member's own save makes it theirs again. The assistant and
+/// automation leave it as it is.
+pub async fn mark_whose(
+    conn: &mut sqlx::PgConnection,
+    invoked_by: Option<campbooks_kernel::operations::Caller>,
+    id: DraftId,
+) -> campbooks_kernel::Result<()> {
+    let agents = match invoked_by {
+        Some(campbooks_kernel::operations::Caller::Mcp) => true,
+        None => false,
+        Some(_) => return Ok(()),
+    };
+    sqlx::query(
+        "UPDATE conversations.drafts SET made_by_agent = $2
+          WHERE id = $1 AND made_by_agent <> $2",
+    )
+    .bind(id)
+    .bind(agents)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Whether an AI agent wrote draft `id` (and the member has not saved it
+/// since).
+pub async fn made_by_agent(
+    conn: &mut sqlx::PgConnection,
+    id: DraftId,
+) -> campbooks_kernel::Result<bool> {
+    let agents: Option<bool> =
+        sqlx::query_scalar("SELECT made_by_agent FROM conversations.drafts WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(agents == Some(true))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

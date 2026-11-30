@@ -6369,7 +6369,6 @@
           },
           "assistant": true,
           "automation": true,
-          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7335,7 +7334,6 @@
           },
           "assistant": true,
           "automation": true,
-          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -10922,7 +10920,6 @@
           },
           "assistant": true,
           "automation": false,
-          "mcp": true,
           "mutates": true,
           "records": [
             "pages.page"
@@ -13367,7 +13364,6 @@
           },
           "assistant": true,
           "automation": false,
-          "mcp": true,
           "mutates": true,
           "records": [
             "pages.page"
@@ -15734,7 +15730,6 @@
           },
           "assistant": true,
           "automation": true,
-          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event",
@@ -15846,7 +15841,6 @@
           },
           "assistant": true,
           "automation": true,
-          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event",
@@ -15960,7 +15954,6 @@
           },
           "assistant": true,
           "automation": true,
-          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event"
@@ -19656,7 +19649,6 @@
           },
           "assistant": true,
           "automation": true,
-          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"
@@ -20662,7 +20654,6 @@
           },
           "assistant": true,
           "automation": true,
-          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"

@@ -17,6 +17,7 @@
     "not_on_campbooks": "Only an event on your Campbooks calendar can be added to a provider calendar, and only to a different one.",
     "not_pushed": "This event was not added from your Campbooks calendar.",
     "nothing_to_change": "Say what to change.",
-    "series_not_editable": "A series is changed one occurrence at a time. Name the occurrence."
+    "series_not_editable": "A series is changed one occurrence at a time. Name the occurrence.",
+    "event_has_guests": "Other people are on this event, so an AI agent can't change, delete or bring it back. Do it yourself in Campbooks."
   }
 }

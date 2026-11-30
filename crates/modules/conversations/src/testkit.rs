@@ -473,6 +473,19 @@ impl Kit {
             .await
     }
 
+    /// Run `operation` by id as an AI agent through the MCP server
+    /// (`Caller::Mcp`) acting for member `sub`, its token bound to
+    /// `workspace`: never confirmed, with an idempotency key.
+    pub async fn as_agent(
+        &self,
+        sub: &str,
+        workspace: WorkspaceId,
+        call: (&str, Value),
+    ) -> Result<operations::Output, operations::InvokeError> {
+        self.invoke_as(operations::Caller::Mcp, sub, workspace, call, false, false)
+            .await
+    }
+
     /// [`as_assistant`](Self::as_assistant), as if the catalogue opted the
     /// assistant in to `operation` (`x-campbooks.assistant` true): what a
     /// flag flipped back by mistake would let reach the handler, which must
@@ -490,6 +503,26 @@ impl Kit {
 
     async fn invoke_as_assistant(
         &self,
+        sub: &str,
+        workspace: WorkspaceId,
+        call: (&str, Value),
+        confirmed: bool,
+        listed: bool,
+    ) -> Result<operations::Output, operations::InvokeError> {
+        self.invoke_as(
+            operations::Caller::Assistant,
+            sub,
+            workspace,
+            call,
+            confirmed,
+            listed,
+        )
+        .await
+    }
+
+    async fn invoke_as(
+        &self,
+        caller: operations::Caller,
         sub: &str,
         workspace: WorkspaceId,
         (operation, input): (&str, Value),
@@ -521,7 +554,8 @@ impl Kit {
             kind: PrincipalKind::User,
             client_id: None,
             scopes: ALL_SCOPES.split(' ').map(Scope::new).collect(),
-            workspace: None,
+            // An agent's token is bound to its workspace.
+            workspace: (caller == operations::Caller::Mcp).then(|| workspace.to_string()),
             email: Some(format!("{sub}@example.com")),
             email_verified: true,
             name: None,
@@ -530,10 +564,9 @@ impl Kit {
             auth_time: None,
             sign_in: None,
         };
-        let mut invocation =
-            operations::Invocation::new(operations::Caller::Assistant, principal, operation, input)
-                .in_workspace(workspace.to_string())
-                .idempotency_key(sqlx::types::Uuid::now_v7().to_string());
+        let mut invocation = operations::Invocation::new(caller, principal, operation, input)
+            .in_workspace(workspace.to_string())
+            .idempotency_key(sqlx::types::Uuid::now_v7().to_string());
         if confirmed {
             invocation = invocation.confirmed();
         }

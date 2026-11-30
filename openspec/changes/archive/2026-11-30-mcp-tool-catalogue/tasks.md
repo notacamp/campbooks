@@ -9,7 +9,10 @@
 ## 2. Catalogue
 
 - [x] 2.1 `cargo xtask arch`: risk, undo, workspace, JSON, secret, refused scopes (with tests)
-- [x] 2.2 Opt the 71 passing assistant operations in
+- [x] 2.2 Opt the 62 passing assistant operations in (owner policy: no RSVP, push, hand-off, spam or pages create/trash)
+- [x] 2.3 Reversal allowlist and scope allowlist in `cargo xtask arch`; input-name clashes
+- [x] 2.4 Guards: agents' drafts only, proposed rules only, no events with guests, no corrections from invoked verdicts (with tests)
+- [x] 2.5 `invoke`: an MCP call in its principal's workspace only; per-agent rate-limit test
 
 ## 3. Last
 

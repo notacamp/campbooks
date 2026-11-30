@@ -980,6 +980,44 @@ async fn the_assistant_may_pause_or_remove_a_rule_but_never_make_it_act(db: PgPo
     assert_eq!(back.json["needs_confirmation"], false);
 }
 
+/// An AI agent (the MCP server) removes only a rule still proposed, what
+/// it can make itself, and never runs a rule's changes backwards
+/// (campbooks-cloud#426).
+#[sqlx::test(migrations = "../../../migrations")]
+async fn an_agent_removes_only_a_proposal_and_never_puts_mail_back(db: PgPool) {
+    let kit = kit(db).await;
+    let (workspace, inbox, sam, _) = sams_notifications(&kit, 2).await;
+    let agent = |input: Value| {
+        let kit = &kit;
+        async move {
+            kit.as_agent("sam", workspace, ("conversations.remove_rule", input))
+                .await
+        }
+    };
+    let refused = |result: &Result<Output, InvokeError>| match result {
+        Err(InvokeError::Failed {
+            status, problem, ..
+        }) => {
+            assert_eq!(*status, StatusCode::CONFLICT, "{problem}");
+            assert_eq!(problem["code"], "rule_agent_proposals_only", "{problem}");
+        }
+        other => panic!("not refused: {other:?}"),
+    };
+    // Sam's kept rule: not an agent's to remove.
+    let kept = archive_github(&kit, &sam, workspace, inbox).await;
+    refused(&agent(json!({"rule_id": kept.to_string()})).await);
+    let still = kit
+        .get(&sam, &format!("/api/v1/w/{workspace}/rules/{kept}"))
+        .await;
+    assert_eq!(still.json["state"], "active", "{:?}", still.json);
+    // A proposal: removed, but never with its changes put back.
+    let one = proposal(&kit, &sam, workspace, inbox).await;
+    let rule = one.rsplit('/').next().unwrap().to_owned();
+    refused(&agent(json!({"rule_id": rule, "restore": true})).await);
+    still_proposed(&kit, &one).await;
+    assert!(agent(json!({"rule_id": rule})).await.is_ok());
+}
+
 #[sqlx::test(migrations = "../../../migrations")]
 async fn the_assistant_may_reshape_a_proposal_that_still_waits_for_a_yes(db: PgPool) {
     let kit = kit(db).await;

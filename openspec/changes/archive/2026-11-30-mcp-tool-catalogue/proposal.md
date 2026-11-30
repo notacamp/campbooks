@@ -31,11 +31,15 @@ Tracking issue: https://github.com/notacamp/campbooks-cloud/issues/426
   operations agents may call list it.
 - **`cargo xtask arch`**: an MCP operation is low-risk, in a workspace,
   answers JSON only, never shows a secret once, never requires `identity:*`,
-  `workspaces:write`, `workspaces:admin` or `admin:access`, and, when it
-  changes data, names an MCP undo or is the undo of one.
-- **Opt-ins**: the 71 assistant operations that pass those rules opt MCP in
-  (one `.mcp()` each, across conversations, tasks, schedule, pages,
-  attention, search, connectors and workspaces).
+  requires only MCP scopes (an allowlist), names each input once, and,
+  when it changes data, names an MCP undo or is a listed reversal.
+- **Opt-ins**: the 62 assistant operations that pass those rules and the
+  owner's policy (never send mail or reach other people) opt MCP in (one
+  `.mcp()` each, across conversations, tasks, schedule, pages, attention,
+  search, connectors and workspaces).
+- **Guards** for agents in conversations (drafts an agent wrote, proposed
+  rules, no correction from an invoked verdict) and schedule (no event
+  other people are on); `conversations.drafts.made_by_agent`.
 
 Modules touched: kernel (operations, rate limits, tracking), the tracking
 plan crate, xtask, and the modules above (metadata only). No module, route,
