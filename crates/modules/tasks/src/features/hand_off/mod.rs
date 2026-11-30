@@ -47,7 +47,6 @@ pub struct HandOffTo {
         .undo("tasks.take_back")
         .automation()
         .assistant()
-        .mcp()
         .records(["tasks.task"]).access("tasks.task", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -162,7 +161,6 @@ pub async fn hand_off(
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .automation()
         .assistant()
-        .mcp()
         .records(["tasks.task"]).access("tasks.task", campbooks_kernel::authz::Action::Share)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

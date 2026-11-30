@@ -107,7 +107,6 @@ fn initial_update(request: &NewPage, mail_scout: MailScoutOn) -> Result<Option<V
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("pages.trash")
         .assistant()
-        .mcp()
         .records(["pages.page"]).access("pages.page", campbooks_kernel::authz::Action::Create)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace.")),
     request_body = NewPage,
