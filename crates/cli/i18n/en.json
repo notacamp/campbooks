@@ -27,7 +27,8 @@
     "api_status_plain": "The instance answered {{status}}.",
     "too_large": "The answer was too large to read.",
     "internal": "Something went wrong on this computer ({{reason}}).",
-    "usage_hint": "Run `campbooks --help` to see how to use it."
+    "usage_hint": "Run `campbooks --help` to see how to use it.",
+    "bad_date": "\"{{value}}\" isn't a day. Use YYYY-MM-DD, today or tomorrow."
   },
   "login": {
     "opening": "Opening your browser to sign in to {{host}}…",
@@ -65,5 +66,128 @@
   "workspaces": {
     "empty": "You don't belong to any workspace yet.",
     "now": "Now using the workspace \"{{name}}\"."
+  },
+  "date": {
+    "long": "{{weekday}} {{day}} {{month}}",
+    "short": "{{day}} {{month}}",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "weekday": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    },
+    "weekday_short": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    },
+    "month": {
+      "1": "January",
+      "2": "February",
+      "3": "March",
+      "4": "April",
+      "5": "May",
+      "6": "June",
+      "7": "July",
+      "8": "August",
+      "9": "September",
+      "10": "October",
+      "11": "November",
+      "12": "December"
+    },
+    "month_short": {
+      "1": "Jan",
+      "2": "Feb",
+      "3": "Mar",
+      "4": "Apr",
+      "5": "May",
+      "6": "Jun",
+      "7": "Jul",
+      "8": "Aug",
+      "9": "Sep",
+      "10": "Oct",
+      "11": "Nov",
+      "12": "Dec"
+    }
+  },
+  "age": {
+    "now": "now",
+    "minutes": "{{count}} min",
+    "hours": "{{count}} h",
+    "days": "{{count}} d"
+  },
+  "bands": {
+    "now": "Now",
+    "today": "Today",
+    "week": "This week",
+    "whenever": "Whenever"
+  },
+  "reasons": {
+    "review": "Review",
+    "reply": "Reply",
+    "decide": "Decide",
+    "do": "Do",
+    "pay": "Pay",
+    "nudge": "Nudge",
+    "worth_a_look": "Worth a look",
+    "waiting": "Waiting"
+  },
+  "why": {
+    "warning": "Possible scam · check first",
+    "overdue_one": "Overdue · {{count}} day",
+    "overdue_other": "Overdue · {{count}} days",
+    "dueToday": "Due today",
+    "dueTomorrow": "Due tomorrow",
+    "eventToday": "Event today",
+    "eventTomorrow": "Event tomorrow",
+    "plannedToday": "You planned it for today",
+    "nudgeDue": "{{name}}’s answer was due {{date}}",
+    "nudgeDueNoName": "An answer was due {{date}}",
+    "nudgeDueToday": "{{name}}’s answer was due today",
+    "nudgeDueTodayNoName": "An answer was due today",
+    "waited_one": "{{name}} has waited {{count}} day",
+    "waited_other": "{{name}} has waited {{count}} days",
+    "waitedNoName_one": "Waited {{count}} day",
+    "waitedNoName_other": "Waited {{count}} days",
+    "dueOn": "Due {{date}}",
+    "eventOn": "Event {{date}}",
+    "waitingAnswer": "{{name}} is waiting for your answer",
+    "waitingAnswerNoName": "Waiting for your answer",
+    "keptByRule": "Kept here by your rule",
+    "noDate": "No date"
+  },
+  "home": {
+    "title": "What needs you",
+    "nothing": "Nothing needs you."
+  },
+  "inbox": {
+    "nothing": "No conversations.",
+    "no_subject": "(no subject)",
+    "you": "You"
+  },
+  "tasks": {
+    "nothing": "No open tasks.",
+    "due": "due {{day}}",
+    "planned": "planned {{day}}",
+    "late_one": "late by {{count}} day",
+    "late_other": "late by {{count}} days"
+  },
+  "day": {
+    "calendar": "Calendar",
+    "tasks": "Tasks",
+    "needs_you": "Needs you",
+    "nothing_calendar": "Nothing on the calendar.",
+    "nothing_tasks": "No tasks that day.",
+    "nothing_needs_you": "Nothing needs an answer.",
+    "all_day": "All day"
   }
 }
