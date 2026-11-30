@@ -1,7 +1,10 @@
 # mcp Specification
 
 ## Purpose
-TBD - created by archiving change mcp-endpoint. Update Purpose after archive.
+The MCP server (campbooks-cloud#426): AI agents a person connected call the
+operations of the catalogue that opt MCP in, as tools, at `<origin>/mcp`,
+over a stateless, JSON-only Streamable HTTP transport, in the one workspace
+the person allowed them in.
 
 ## Requirements
 
