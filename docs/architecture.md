@@ -587,10 +587,15 @@ the person allows it on the consent screen (`/consent`); the answer is
 remembered only for an exact `https` redirect, never for a loopback or
 custom-scheme one (RFC 8252 §8.6). A third party's token is bound to the
 workspace the person picked (`workspace_id`) and may hold no `identity:*`
-scope nor `admin:access`. Access tokens name the API's resource URI, `<origin>/api`, as `aud`
-(RFC 8707); `/.well-known/oauth-protected-resource/api` describes it
-(RFC 9728), and the API's Bearer challenges point there, so an MCP agent that
-knows only the API's URL finds the issuer. Endpoints anyone can call are
+scope nor `admin:access`. Access tokens name one resource URI as `aud`
+(RFC 8707): the API's, `<origin>/api` (the default), or the MCP server's,
+`<origin>/mcp`, which a client asks for with `resource=<origin>/mcp`. A
+grant stays for the resource it was authorized for, each resource refuses
+the other's tokens (the kernel's `TokenVerifier::for_audience`), and an MCP
+token holds only scopes a third party may hold, whoever the client is.
+`/.well-known/oauth-protected-resource/api` and `…/mcp` describe them
+(RFC 9728), and the API's Bearer challenges point at the first, so an MCP
+agent that knows only the API's URL finds the issuer. Endpoints anyone can call are
 rate-limited per client address through `kernel::rate_limit`, whose
 counters the runtime role reaches only through the kernel's
 `kernel.take_rate_limit` and `kernel.prune_rate_limits` functions.

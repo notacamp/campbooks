@@ -368,6 +368,7 @@ async fn respond(
                     scope_count: i64::try_from(grant.scope.split_whitespace().count())
                         .unwrap_or(i64::MAX),
                     workspace_bound: grant.workspace.is_some(),
+                    resource: Some(issuer.tracked_resource(&grant.resource)),
                 },
             )
             .await?;
@@ -474,6 +475,11 @@ async fn client_credentials(
         }
     };
     let scope = scope.join(" ");
+    // Already within what a third party may hold; checked again so a token
+    // for the MCP server can never carry more, whatever changes above.
+    if !issuer.resource_may_carry(resource, &scope) {
+        return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_scope"));
+    }
     clients::touch(&ctx.state.db, &client.id, now).await?;
     let signer = issuer.keys.signer(&ctx.state.db).await?;
     let access_token = tokens::client_access_token(

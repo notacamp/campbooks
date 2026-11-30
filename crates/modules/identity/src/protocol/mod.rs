@@ -108,6 +108,27 @@ impl Issuer {
         resource == self.resource || resource == self.mcp_resource
     }
 
+    /// Whether a token for `resource` may carry every scope of `scope`
+    /// (space-separated). The API's may carry whatever the client may hold;
+    /// the MCP server's only what a third party may hold (the OIDC scopes
+    /// too), never `identity:*`, `workspaces:write`, `workspaces:admin` or
+    /// `admin:access`, whoever the client is.
+    pub fn resource_may_carry(&self, resource: &str, scope: &str) -> bool {
+        resource != self.mcp_resource
+            || scope
+                .split_whitespace()
+                .all(crate::domain::clients::third_party_may_hold)
+    }
+
+    /// The tracking plan's name of `resource` (never its URL).
+    pub fn tracked_resource(&self, resource: &str) -> crate::tracking::TokenResource {
+        if resource == self.mcp_resource {
+            crate::tracking::TokenResource::Mcp
+        } else {
+            crate::tracking::TokenResource::Api
+        }
+    }
+
     /// The issuer session cookie the request carries.
     pub fn session_cookie(&self, headers: &HeaderMap) -> Option<String> {
         self.cookies.read(headers, crate::web::SESSION_COOKIE)

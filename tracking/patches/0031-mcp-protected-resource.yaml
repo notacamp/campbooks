@@ -2,14 +2,23 @@
 # mcp-protected-resource): the issuer mints tokens for <origin>/mcp too, and
 # serves its RFC 9728 metadata. One new public read, which tracks nothing.
 # Minting for the MCP server is identity.token, whose row stands
-# (identity.tokens_issued, as for the API). No new event.
+# (identity.tokens_issued, as for the API); identity.tokens_issued v1 gains
+# an optional `resource` (the enum identity.token_resource, `api` or `mcp`,
+# never the URL), an additive change: events from before it have none.
 # Applied with
 # `cargo run -p campbooks-tracking-plan -- apply tracking/patches/0031-mcp-protected-resource.yaml`.
 changelog:
   - date: "2026-11-30"
     plan_version: 31
-    change: "MCP protected resource (campbooks-cloud#426): Coverage for identity.protected_resource_metadata_mcp, a public read that tracks nothing."
+    change: "MCP protected resource (campbooks-cloud#426): Coverage for identity.protected_resource_metadata_mcp, a public read that tracks nothing; identity.tokens_issued gains an optional resource (identity.token_resource: api or mcp)."
     pr: "#741"
+
+properties:
+  - { event: "identity.tokens_issued", version: 1, property: "resource", type: "enum", of: "identity.token_resource", required: false, classification: "operational", description: "Which resource the tokens are for (absent on events from before the MCP server's resource)." }
+
+enums:
+  - { enum: "identity.token_resource", value: "api", description: "The API (<origin>/api)." }
+  - { enum: "identity.token_resource", value: "mcp", description: "The MCP server (<origin>/mcp)." }
 
 coverage:
   - kind: "operation"

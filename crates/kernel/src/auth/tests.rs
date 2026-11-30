@@ -1221,6 +1221,57 @@ async fn clients_are_never_looked_up() {
 }
 
 #[tokio::test]
+async fn a_verifier_for_another_audience_keeps_revocation_and_the_issuer() {
+    const MCP: &str = "https://app.example.com/mcp";
+    let idp = TestIdp::start().await;
+    let local = Arc::new(Local {
+        idp: idp.clone(),
+        reads: 0.into(),
+        broken: false.into(),
+    });
+    let standings = Arc::new(Standings::default());
+    let config = AuthConfig {
+        audience: "https://app.example.com/api".to_owned(),
+        ..AuthConfig::default()
+    };
+    let mcp = TokenVerifier::in_process(&config, idp.issuer(), local)
+        .with_revocation(testing::unreachable_pool(), standings.clone())
+        .for_audience(MCP);
+    let app = app(mcp);
+    let mut claims = idp.claims("test:read");
+    claims["aud"] = json!(MCP);
+    claims["iat"] = Utc::now().timestamp().into();
+    let token = idp.token(&claims);
+
+    // No such account, then one in good standing.
+    call_with(&app, &token).await.assert_invalid();
+    standings.set("test-user", TokenStanding::default());
+    assert_eq!(call_with(&app, &token).await.status, StatusCode::OK);
+    // Suspended, or its sign-in ended (a revoked consent or family).
+    for standing in [
+        TokenStanding {
+            suspended: true,
+            ..TokenStanding::default()
+        },
+        TokenStanding {
+            sign_in_ended: true,
+            ..TokenStanding::default()
+        },
+    ] {
+        standings.set("test-user", standing);
+        call_with(&app, &token).await.assert_invalid();
+    }
+    standings.set("test-user", TokenStanding::default());
+    // Signed by the same key but naming another issuer.
+    let mut elsewhere = claims.clone();
+    elsewhere["iss"] = json!("https://other.example.com");
+    call_with(&app, &idp.token(&elsewhere))
+        .await
+        .assert_invalid();
+    assert!(standings.asked() >= 4, "the copy asks the port");
+}
+
+#[tokio::test]
 async fn without_a_revocation_port_nothing_is_looked_up() {
     let idp = TestIdp::start().await;
     let (verifier, _) = verifier(&idp);

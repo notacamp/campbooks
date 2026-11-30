@@ -349,6 +349,13 @@ fn checked(
         }
         Some(_) => return (request, Some("invalid_target")),
     }
+    // A token for the MCP server never carries what only Campbooks' own
+    // apps may hold, even when the client is one of them.
+    if let Some(resource) = &request.resource
+        && !issuer.resource_may_carry(resource, &request.scope)
+    {
+        return (request, Some("invalid_scope"));
+    }
     if !prompt
         .split_whitespace()
         .all(|p| matches!(p, "none" | "login" | "consent" | "select_account"))
