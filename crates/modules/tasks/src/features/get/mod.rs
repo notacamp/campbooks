@@ -41,7 +41,7 @@ pub struct TaskDetail {
     operation_id = "tasks.get",
     tag = "tasks",
     security(("bearer" = ["tasks:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["tasks.task"]).access("tasks.task", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["tasks.task"]).access("tasks.task", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
         ("task_id" = TaskId, Path, description = "The task."),

@@ -410,7 +410,7 @@ pub struct RulePreview {
     operation_id = "conversations.preview_rule",
     tag = "conversations",
     security(("bearer" = ["conversations:read"])),
-    extensions(("x-campbooks" = json!(Operation::body_query().assistant().records(["conversations.rule"]).access("conversations.inbox", campbooks_kernel::authz::Action::Write)))),
+    extensions(("x-campbooks" = json!(Operation::body_query().assistant().mcp().records(["conversations.rule"]).access("conversations.inbox", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
         ("inbox_id" = InboxId, Path, description = "The inbox."),
@@ -730,6 +730,7 @@ pub struct CreatedRule {
         .undo("conversations.remove_rule")
         .automation()
         .assistant()
+        .mcp()
         .records(["conversations.rule", "conversations.conversation"]).access("conversations.inbox", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -1230,6 +1231,7 @@ async fn confirm_again(
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("conversations.restore_rule")
         .assistant()
+        .mcp()
         .records(["conversations.rule"])
         .access("conversations.inbox", campbooks_kernel::authz::Action::Write)))),
     params(
@@ -1504,6 +1506,7 @@ pub struct RemoveQuery {
     security(("bearer" = ["conversations:write"])),
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .assistant()
+        .mcp()
         .records(["conversations.rule", "conversations.conversation"]).access("conversations.rule", campbooks_kernel::authz::Action::Delete)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -1645,6 +1648,7 @@ pub struct RestoreRule {
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("conversations.remove_rule")
         .assistant()
+        .mcp()
         .records(["conversations.rule", "conversations.conversation"])
         .access("conversations.rule", campbooks_kernel::authz::Action::Write)))),
     params(
@@ -1809,7 +1813,7 @@ pub struct RuleList {
     operation_id = "conversations.list_rules",
     tag = "conversations",
     security(("bearer" = ["conversations:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["conversations.rule"]).access("conversations.rule", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["conversations.rule"]).access("conversations.rule", campbooks_kernel::authz::Action::Read)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace."), ListRulesQuery),
     responses(
         (status = OK, description = "The rules.", body = RuleList),
@@ -1851,7 +1855,7 @@ pub async fn list(
     operation_id = "conversations.get_rule",
     tag = "conversations",
     security(("bearer" = ["conversations:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["conversations.rule"]).access("conversations.rule", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["conversations.rule"]).access("conversations.rule", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
         ("rule_id" = RuleId, Path, description = "The rule."),

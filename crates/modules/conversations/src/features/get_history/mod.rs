@@ -320,7 +320,7 @@ struct NeedRow {
     operation_id = "conversations.get_history",
     tag = "conversations",
     security(("bearer" = ["conversations:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant()
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp()
         .records(["conversations.conversation", "conversations.message", "conversations.rule"])
         .access("conversations.conversation", campbooks_kernel::authz::Action::Read)))),
     params(

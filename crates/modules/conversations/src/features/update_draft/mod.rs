@@ -332,6 +332,7 @@ async fn from_and_signature(
     security(("bearer" = ["conversations:send"])),
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .assistant()
+        .mcp()
         .records(["conversations.draft"]).access("conversations.draft", campbooks_kernel::authz::Action::Delete)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

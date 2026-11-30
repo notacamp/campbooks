@@ -23,7 +23,7 @@ use crate::{
     operation_id = "workspaces.get",
     tag = "workspaces",
     security(("bearer" = ["workspaces:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["workspaces.workspace"]).access("workspaces.workspace", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["workspaces.workspace"]).access("workspaces.workspace", campbooks_kernel::authz::Action::Read)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace.")),
     responses(
         (status = OK, description = "The workspace.", body = WorkspaceView),

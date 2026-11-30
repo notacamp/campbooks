@@ -66,6 +66,7 @@ pub struct AnsweredEvent {
         .undo("schedule.respond_event")
         .automation()
         .assistant()
+        .mcp()
         .records(["schedule.event"]).access("schedule.event", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

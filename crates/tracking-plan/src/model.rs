@@ -42,6 +42,7 @@ pub const ACTOR_TYPES: &[&str] = &[
     "client",
     "assistant",
     "automation",
+    "agent",
     "system",
     "admin",
     "anonymous",
@@ -74,6 +75,11 @@ pub const FIXED_ACTORS: &[(&str, &str, &str)] = &[
         "automation",
         "none; on behalf of names the person",
         "A rule or workflow, running an operation for a person.",
+    ),
+    (
+        "agent",
+        "the AI agent's OAuth client id when Campbooks minted it (dcr_…, cb_…, app_…); none for any other (one known by its metadata document has a URL for an id); on behalf of names the person",
+        "An AI agent a person connected to the MCP server, running an operation for them in the one workspace they allowed.",
     ),
     (
         "system",

@@ -51,7 +51,7 @@ pub struct DraftList {
     operation_id = "conversations.list_drafts",
     tag = "conversations",
     security(("bearer" = ["conversations:send"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant()
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp()
         .records(["conversations.draft"]).access("conversations.draft", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -106,7 +106,7 @@ pub async fn list(
     operation_id = "conversations.get_draft",
     tag = "conversations",
     security(("bearer" = ["conversations:send"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant()
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp()
         .records(["conversations.draft"]).access("conversations.draft", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

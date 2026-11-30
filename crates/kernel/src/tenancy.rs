@@ -372,8 +372,9 @@ pub struct Workspace<S: ScopeName> {
     /// What the caller may do there.
     pub access: Access,
     /// Who ran the request in-process for `principal`
-    /// ([`invoke`](crate::operations::invoke)): the assistant or an
-    /// automation rule acting on the person's behalf. `None` for a request
+    /// ([`invoke`](crate::operations::invoke)): the assistant, an
+    /// automation rule or an MCP agent acting on the person's behalf.
+    /// `None` for a request
     /// that arrived over HTTP with the person's own token (their client or
     /// an app they allowed). Only the kernel sets it, from a request
     /// extension nothing outside the process can attach and no module can
@@ -385,7 +386,7 @@ pub struct Workspace<S: ScopeName> {
 
 impl<S: ScopeName> Workspace<S> {
     /// Whether the request is the person's own: it arrived over HTTP, not
-    /// from the assistant or automation acting for them. A member's own
+    /// from the assistant, automation or an MCP agent acting for them. A member's own
     /// click is the only thing that may say yes to a rule
     /// (campbooks-cloud#242).
     pub fn on_own_request(&self) -> bool {

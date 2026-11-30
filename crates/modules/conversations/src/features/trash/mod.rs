@@ -31,6 +31,7 @@ use crate::{
         .undo("conversations.untrash")
         .automation()
         .assistant()
+        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -69,6 +70,7 @@ pub async fn trash(
         .undo("conversations.trash")
         .automation()
         .assistant()
+        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

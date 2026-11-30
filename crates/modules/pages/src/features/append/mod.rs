@@ -106,6 +106,7 @@ pub fn clean_markdown(text: &str) -> Result<Vec<crate::domain::notion::model::Bl
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("pages.unappend")
         .assistant()
+        .mcp()
         .records(["pages.page"]).access("pages.page", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

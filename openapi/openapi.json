@@ -1613,6 +1613,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "workspaces.workspace"
@@ -3013,6 +3014,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "attention.item"
@@ -3124,6 +3126,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "attention.item"
@@ -3216,6 +3219,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "attention.item"
@@ -3410,6 +3414,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "connectors.connection"
@@ -3973,6 +3978,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "connectors.connection"
@@ -4689,6 +4695,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.conversation",
@@ -4781,6 +4788,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.conversation",
@@ -4874,6 +4882,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -4966,6 +4975,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.conversation"
@@ -5268,6 +5278,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.conversation",
@@ -5381,6 +5392,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation",
@@ -5476,6 +5488,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation",
@@ -5815,6 +5828,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.message"
@@ -6034,6 +6048,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation",
@@ -6137,6 +6152,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation",
@@ -6259,6 +6275,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation",
@@ -6352,6 +6369,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -6585,6 +6603,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7129,6 +7148,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.rule",
@@ -7315,6 +7335,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7407,6 +7428,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7611,6 +7633,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7703,6 +7726,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7795,6 +7819,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7887,6 +7912,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -7979,6 +8005,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.conversation"
@@ -8183,6 +8210,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.draft"
@@ -8293,6 +8321,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.draft"
@@ -8385,6 +8414,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.draft"
@@ -8477,6 +8507,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.draft"
@@ -9567,6 +9598,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.inbox"
@@ -9678,6 +9710,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.rule",
@@ -9791,6 +9824,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "query_in": "body",
           "records": [
@@ -10267,6 +10301,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.inbox"
@@ -10349,6 +10384,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "workspaces.member"
@@ -10775,6 +10811,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "pages.page"
@@ -10885,6 +10922,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "pages.page"
@@ -11624,6 +11662,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "pages.page"
@@ -13003,6 +13042,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "pages.page"
@@ -13225,6 +13265,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "pages.page"
@@ -13326,6 +13367,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "pages.page"
@@ -13438,6 +13480,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "pages.page"
@@ -13879,6 +13922,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.rule"
@@ -14147,6 +14191,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.rule"
@@ -14238,6 +14283,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.rule"
@@ -14346,6 +14392,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.rule",
@@ -14690,6 +14737,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.rule"
@@ -14802,6 +14850,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": true,
           "records": [
             "conversations.rule",
@@ -14876,6 +14925,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "schedule.calendar"
@@ -15137,6 +15187,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "schedule.event"
@@ -15237,6 +15288,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event"
@@ -15329,6 +15381,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "schedule.event"
@@ -15428,6 +15481,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event"
@@ -15557,6 +15611,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event"
@@ -15679,6 +15734,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event",
@@ -15790,6 +15846,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event",
@@ -15903,6 +15960,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event"
@@ -16025,6 +16083,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "schedule.event"
@@ -16140,6 +16199,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "schedule.event"
@@ -16474,6 +16534,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "search.result"
@@ -16698,6 +16759,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.inbox"
@@ -16789,6 +16851,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "conversations.conversation"
@@ -18995,6 +19058,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "tasks.task"
@@ -19105,6 +19169,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"
@@ -19207,6 +19272,7 @@
           },
           "assistant": true,
           "automation": false,
+          "mcp": true,
           "mutates": false,
           "records": [
             "tasks.task"
@@ -19457,6 +19523,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"
@@ -19589,6 +19656,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"
@@ -19843,6 +19911,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"
@@ -20228,6 +20297,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"
@@ -20592,6 +20662,7 @@
           },
           "assistant": true,
           "automation": true,
+          "mcp": true,
           "mutates": true,
           "records": [
             "tasks.task"

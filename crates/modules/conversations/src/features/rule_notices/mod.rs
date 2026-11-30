@@ -872,7 +872,7 @@ fn notice_of(row: NoticeRow, shared: bool) -> Result<RuleNotice> {
     operation_id = "conversations.get_rule_notice",
     tag = "conversations",
     security(("bearer" = ["conversations:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["conversations.rule"]).access("conversations.inbox", campbooks_kernel::authz::Action::Write)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["conversations.rule"]).access("conversations.inbox", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
         ("notice_id" = RuleNoticeId, Path, description = "The suggestion."),

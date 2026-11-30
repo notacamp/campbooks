@@ -36,6 +36,7 @@ use crate::{
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("pages.restore")
         .assistant()
+        .mcp()
         .records(["pages.page"]).access("pages.page", campbooks_kernel::authz::Action::Delete)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

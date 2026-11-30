@@ -58,6 +58,7 @@ const LONGEST: TimeDelta = TimeDelta::days(366);
         .undo("attention.unsnooze")
         .automation()
         .assistant()
+        .mcp()
         .records(["attention.item"]).access("attention.item", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -101,6 +102,7 @@ pub async fn snooze(
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .automation()
         .assistant()
+        .mcp()
         .records(["attention.item"]).access("attention.item", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

@@ -15,8 +15,9 @@
 //!
 //! **Who is counted**: a person per app (`sub` and the token's `azp`), a
 //! `client_credentials` client per client id, automation and the assistant
-//! acting for a person per (person, caller). Sends are counted per person
-//! across all of those.
+//! acting for a person per (person, caller), and an MCP agent per (person,
+//! agent), apart from the same app's calls to the API. Sends are counted
+//! per person across all of those.
 //!
 //! **Where**: reads, writes and admin calls in this process's memory (a
 //! token bucket, see `bucket`): with several API processes a caller may get
@@ -96,6 +97,8 @@ enum Via {
     Automation,
     /// The assistant, in-process.
     Assistant,
+    /// An AI agent, through the MCP server (in-process), counted per agent.
+    Mcp,
 }
 
 impl Via {
@@ -104,6 +107,7 @@ impl Via {
             Self::App => "app",
             Self::Automation => "automation",
             Self::Assistant => "assistant",
+            Self::Mcp => "mcp",
         }
     }
 }
@@ -113,6 +117,7 @@ impl From<Caller> for Via {
         match caller {
             Caller::Automation => Self::Automation,
             Caller::Assistant => Self::Assistant,
+            Caller::Mcp => Self::Mcp,
         }
     }
 }
@@ -244,7 +249,7 @@ impl CallerLimits {
                 .await?
         } else {
             let app = match (via, principal.kind, &principal.client_id) {
-                (Via::App, PrincipalKind::User, Some(client)) => client.as_str(),
+                (Via::App | Via::Mcp, PrincipalKind::User, Some(client)) => client.as_str(),
                 _ => "",
             };
             match self

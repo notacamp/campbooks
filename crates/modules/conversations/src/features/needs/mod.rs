@@ -134,6 +134,7 @@ pub struct Confirm {
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("conversations.reopen_need")
         .assistant()
+        .mcp()
         .records(["conversations.conversation", "conversations.correction"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -190,6 +191,7 @@ pub async fn resolve(
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .undo("conversations.reopen_need")
         .assistant()
+        .mcp()
         .records(["conversations.conversation", "conversations.correction"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -239,6 +241,7 @@ pub async fn confirm(
     security(("bearer" = ["conversations:write"])),
     extensions(("x-campbooks" = json!(Operation::command(Risk::Low)
         .assistant()
+        .mcp()
         .records(["conversations.conversation", "conversations.correction"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

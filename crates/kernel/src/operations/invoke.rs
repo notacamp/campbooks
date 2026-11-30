@@ -72,6 +72,9 @@ pub enum Caller {
     Automation,
     /// The assistant (`x-campbooks.assistant`).
     Assistant,
+    /// An AI agent a person connected to the MCP server
+    /// (`x-campbooks.mcp`), acting in the one workspace the person allowed.
+    Mcp,
 }
 
 impl std::fmt::Display for Caller {
@@ -79,6 +82,7 @@ impl std::fmt::Display for Caller {
         f.write_str(match self {
             Self::Automation => "automation",
             Self::Assistant => "assistant",
+            Self::Mcp => "mcp",
         })
     }
 }
@@ -87,9 +91,10 @@ impl std::fmt::Display for Caller {
 ///
 /// `input` is a JSON object (or `null`): the operation's path parameters
 /// are taken from it by name (the workspace from
-/// [`in_workspace`](Self::in_workspace)); what remains is the JSON request body when the
-/// operation declares one, or else its query string (scalar values, arrays
-/// repeated).
+/// [`in_workspace`](Self::in_workspace)); when the operation declares a
+/// request body, its declared query parameters go to the query string and
+/// what remains is the JSON body; otherwise everything that remains is its
+/// query string (scalar values, arrays repeated).
 #[derive(Debug, Clone)]
 pub struct Invocation {
     /// Who is calling.
@@ -325,6 +330,19 @@ fn build_request(
     }
 
     let body = if operation.has_body {
+        // Declared query parameters go to the query string; the rest is
+        // the body.
+        let mut query = Map::new();
+        for name in &operation.query_params {
+            if let Some(value) = input.remove(name) {
+                query.insert(name.clone(), value);
+            }
+        }
+        let query = query_string(&query)?;
+        if !query.is_empty() {
+            uri.push('?');
+            uri.push_str(&query);
+        }
         Body::from(serde_json::to_vec(&Value::Object(input)).unwrap_or_default())
     } else {
         let query = query_string(&input)?;

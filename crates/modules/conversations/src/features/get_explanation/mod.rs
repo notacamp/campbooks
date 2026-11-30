@@ -38,7 +38,7 @@ use crate::{
     operation_id = "conversations.get_explanation",
     tag = "conversations",
     security(("bearer" = ["conversations:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant()
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

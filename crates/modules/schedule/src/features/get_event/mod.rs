@@ -28,7 +28,7 @@ use crate::{
     operation_id = "schedule.get_event",
     tag = "schedule",
     security(("bearer" = ["schedule:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["schedule.event"]).access("schedule.event", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["schedule.event"]).access("schedule.event", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
         ("event_id" = EventId, Path, description = "The event."),

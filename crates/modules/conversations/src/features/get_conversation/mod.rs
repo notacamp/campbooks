@@ -222,7 +222,7 @@ pub struct Bodies {
     operation_id = "conversations.get",
     tag = "conversations",
     security(("bearer" = ["conversations:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant()
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp()
         .records(["conversations.conversation", "conversations.message", "conversations.rule"]).access("conversations.conversation", campbooks_kernel::authz::Action::Read)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

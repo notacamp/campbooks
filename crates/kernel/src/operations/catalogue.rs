@@ -28,6 +28,10 @@ pub struct OperationInfo {
     pub scopes: Vec<String>,
     /// Whether it declares a request body.
     pub has_body: bool,
+    /// The names of its query parameters, in the order declared. An
+    /// operation with a body takes these from the query string and the
+    /// rest of its input from the body.
+    pub query_params: Vec<String>,
 }
 
 impl OperationInfo {
@@ -103,6 +107,7 @@ impl Catalogue {
                         .and_then(|meta| serde_json::from_value(meta.clone()).ok()),
                     scopes: scopes(operation),
                     has_body: operation.get("requestBody").is_some(),
+                    query_params: query_params(operation),
                 };
                 catalogue
                     .by_route
@@ -167,6 +172,18 @@ fn scopes(operation: &Value) -> Vec<String> {
         .filter_map(Value::as_array)
         .flatten()
         .filter_map(Value::as_str)
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn query_params(operation: &Value) -> Vec<String> {
+    operation
+        .get("parameters")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|parameter| parameter.get("in").and_then(Value::as_str) == Some("query"))
+        .filter_map(|parameter| parameter.get("name").and_then(Value::as_str))
         .map(ToOwned::to_owned)
         .collect()
 }

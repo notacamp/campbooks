@@ -29,6 +29,7 @@ use crate::{
         .undo("conversations.mark_unread")
         .automation()
         .assistant()
+        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -67,6 +68,7 @@ pub async fn read(
         .undo("conversations.mark_read")
         .automation()
         .assistant()
+        .mcp()
         .records(["conversations.conversation"]).access("conversations.conversation", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

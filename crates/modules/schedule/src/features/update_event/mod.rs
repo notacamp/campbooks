@@ -106,6 +106,7 @@ pub struct UpdatedEvent {
         .undo("schedule.update_event")
         .automation()
         .assistant()
+        .mcp()
         .records(["schedule.event"]).access("schedule.event", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

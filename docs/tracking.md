@@ -37,7 +37,7 @@ dropdowns.
 | Properties | property of an event version: type, list, enum or record, required, classification, pattern, description, example |
 | Records | field of a snapshot shape (`<module>.<record>`), shared by the module's events |
 | Enums | value of an enum (`<module>.<enum>`) |
-| Actors | actor type (fixed: `user`, `client`, `assistant`, `automation`, `system`, `admin`, `anonymous`) |
+| Actors | actor type (fixed: `user`, `client`, `assistant`, `automation`, `agent`, `system`, `admin`, `anonymous`) |
 | Coverage | operation, job, schedule or event handler: the events it tracks, or an exemption with its reason |
 | Changelog | change of the plan: date, plan version, change, PR |
 
@@ -229,7 +229,7 @@ The kernel writes the envelope around each body; callers never set it:
 | `name`, `version` | the generated type |
 | `occurred_at` | the time it was tracked |
 | `workspace_id` | the event (checked against the transaction's) |
-| `actor`, `on_behalf_of` | the context: `{type, id}`, ids only. A `client` carries its client id only when Campbooks minted it (`campbooks-web`, `campbooks-native`, `cb_…`, `dcr_…`, `app_…`; `tracking::minted_client_id`); any other client, such as one known by its metadata document (a URL), is `{"type": "client"}` with no id |
+| `actor`, `on_behalf_of` | the context: `{type, id}`, ids only. A `client` carries its client id only when Campbooks minted it (`campbooks-web`, `campbooks-native`, `cb_…`, `dcr_…`, `app_…`; `tracking::minted_client_id`); any other client, such as one known by its metadata document (a URL), is `{"type": "client"}` with no id. An AI agent calling through the MCP server is `agent`, with its client id on the same terms, on behalf of the person |
 | `operation` | the `operationId` being served |
 | `correlation` | the request's trace id (or a fresh one), carried into every job and delivery it causes |
 | `causation` | the job, or the event a delivery delivers |

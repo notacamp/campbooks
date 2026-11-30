@@ -8,8 +8,9 @@
 //!   authenticated principal (`user` with the Campbooks account id, `client`
 //!   with the client id), and [`Admin`](crate::admin::Admin) the
 //!   administrator. An operation [`invoke`](crate::operations::invoke)d by
-//!   the assistant or an automation is `assistant` / `automation`, on behalf
-//!   of the principal it runs for.
+//!   the assistant, an automation or an MCP agent is `assistant` /
+//!   `automation` / `agent` (with the agent's client id), on behalf of the
+//!   principal it runs for.
 //! - **Jobs**: the worker opens one per job from the origin stored on the
 //!   job row: `system` (the job's kind), on behalf of whoever caused it, with
 //!   that request's correlation, caused by the job (or, for a delivery, the
@@ -40,6 +41,9 @@ pub enum ActorType {
     Assistant,
     /// A rule or workflow, for a person (`on_behalf_of`).
     Automation,
+    /// An AI agent connected to the MCP server, for a person
+    /// (`on_behalf_of`); id: its OAuth client id when Campbooks minted it.
+    Agent,
     /// Background work or a command (id: the job kind or the command).
     System,
     /// An instance administrator (id: their Campbooks account id).
@@ -96,6 +100,16 @@ impl Actor {
     /// An automation.
     pub fn automation() -> Self {
         Self::without_id(ActorType::Automation)
+    }
+
+    /// An AI agent through the MCP server, by client id when Campbooks
+    /// minted it ([`minted_client_id`]); an agent known by its metadata
+    /// document (a URL) has no id.
+    pub fn agent(client: Option<&str>) -> Self {
+        Self {
+            kind: ActorType::Agent,
+            id: client.and_then(minted_client_id).map(str::to_owned),
+        }
     }
 
     /// Background work or a command, by kind or name.
@@ -269,7 +283,9 @@ fn update(change: impl FnOnce(&mut TrackingContext)) {
 pub(crate) fn authenticated(principal: &Principal) {
     update(|context| match context.actor.kind {
         ActorType::Anonymous => context.actor = Actor::of(principal),
-        ActorType::Assistant | ActorType::Automation if context.on_behalf_of.is_none() => {
+        ActorType::Assistant | ActorType::Automation | ActorType::Agent
+            if context.on_behalf_of.is_none() =>
+        {
             context.on_behalf_of = Some(Actor::of(principal));
         }
         _ => {}

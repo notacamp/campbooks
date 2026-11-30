@@ -53,6 +53,7 @@ pub struct PushTo {
         .undo("schedule.unpush_event")
         .automation()
         .assistant()
+        .mcp()
         .records(["schedule.event", "schedule.calendar"]).access("schedule.event", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),
@@ -207,6 +208,7 @@ pub struct Unpushed {
         .undo("schedule.push_event")
         .automation()
         .assistant()
+        .mcp()
         .records(["schedule.event", "schedule.calendar"]).access("schedule.event", campbooks_kernel::authz::Action::Write)))),
     params(
         ("workspace_id" = WorkspaceId, Path, description = "The workspace."),

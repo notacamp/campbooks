@@ -179,7 +179,7 @@ pub struct AttentionList {
     operation_id = "attention.list",
     tag = "attention",
     security(("bearer" = ["attention:read"])),
-    extensions(("x-campbooks" = json!(Operation::query().assistant().records(["attention.item"]).access("attention.item", campbooks_kernel::authz::Action::Read)))),
+    extensions(("x-campbooks" = json!(Operation::query().assistant().mcp().records(["attention.item"]).access("attention.item", campbooks_kernel::authz::Action::Read)))),
     params(("workspace_id" = WorkspaceId, Path, description = "The workspace."), ListQuery),
     responses(
         (status = OK, description = "The caller's items.", body = AttentionList),
