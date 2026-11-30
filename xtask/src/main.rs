@@ -291,6 +291,7 @@ fn run_arch(root: &Path) -> Result<String> {
     violations.extend(arch::check_operation_security(&spec, schemes, &catalogue));
     let owners = operation_owners()?;
     violations.extend(arch::check_operations(&spec, &owners));
+    violations.extend(arch::check_mcp_reversals(&spec, &arch::MCP_REVERSALS));
     violations.extend(arch::check_answer_field_names(
         &spec,
         arch::ANSWER_FIELDS_ALLOWED,

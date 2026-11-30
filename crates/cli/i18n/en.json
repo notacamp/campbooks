@@ -1,0 +1,69 @@
+{
+  "errors": {
+    "not_signed_in": "You're not signed in. Run `campbooks login`.",
+    "sign_in_ended": "Your sign-in to {{host}} ended. Run `campbooks login`.",
+    "network": "Can't reach {{host}}. Check your connection and try again.",
+    "not_an_instance": "{{host}} doesn't look like a Campbooks instance.",
+    "instance_refused": "{{host}} answered with an error ({{status}}).",
+    "bad_instance": "\"{{value}}\" isn't a valid instance address. Use an https:// address.",
+    "denied": "Sign-in was cancelled in the browser.",
+    "timeout": "Sign-in wasn't finished within 5 minutes. Run `campbooks login` to try again.",
+    "login_failed": "Sign-in didn't complete ({{reason}}).",
+    "credentials_readable": "{{path}} can be read by other people on this computer. Run `chmod 600 {{path}}` and try again.",
+    "credentials_failed": "Couldn't read or save the sign-in on this computer ({{reason}}).",
+    "config_failed": "Couldn't read or save the settings file {{path}}.",
+    "no_workspace": "No workspace is selected. Run `campbooks workspaces use <id or name>`.",
+    "unknown_workspace": "No workspace matches \"{{selector}}\". Run `campbooks workspaces` to see yours.",
+    "ambiguous_workspace": "More than one workspace is called \"{{selector}}\". Use its id instead.",
+    "bad_path": "The path must start with /api/. Full addresses are refused so your sign-in stays on your instance.",
+    "bad_method": "\"{{method}}\" isn't a supported method. Use GET, POST, PUT, PATCH or DELETE.",
+    "bad_field": "\"{{field}}\" isn't written as key=value.",
+    "bad_json": "The value after := in \"{{field}}\" isn't valid JSON.",
+    "input_conflict": "Use either --input or -f, not both.",
+    "input_read": "Couldn't read the body from {{source}}.",
+    "input_json": "The body isn't valid JSON.",
+    "get_with_input": "A GET request can't carry a body. Use -f for query parameters.",
+    "api_status": "{{status}} {{title}}: {{detail}} ({{code}})",
+    "api_status_plain": "The instance answered {{status}}.",
+    "too_large": "The answer was too large to read.",
+    "internal": "Something went wrong on this computer ({{reason}}).",
+    "usage_hint": "Run `campbooks --help` to see how to use it."
+  },
+  "login": {
+    "opening": "Opening your browser to sign in to {{host}}…",
+    "open_url": "Open this address in a browser to sign in:",
+    "waiting": "Waiting for you to finish in the browser…",
+    "done": "Signed in to {{host}} as {{account}}.",
+    "workspace": "Workspace: {{workspace}}.",
+    "workspace_several": "You have more than one workspace. Switch with `campbooks workspaces use`.",
+    "workspace_none": "You don't have a workspace yet."
+  },
+  "page": {
+    "signed_in_title": "You're signed in",
+    "signed_in_text": "You can close this tab and go back to the terminal.",
+    "cancelled_title": "Sign-in cancelled",
+    "cancelled_text": "Nothing was saved. You can close this tab.",
+    "failed_title": "Sign-in didn't work",
+    "failed_text": "Go back to the terminal to see what happened, then try again.",
+    "not_found_title": "Not found",
+    "not_found_text": "There is nothing at this address."
+  },
+  "logout": {
+    "done": "Signed out of {{host}}.",
+    "not_signed_in": "You weren't signed in to {{host}}.",
+    "revoke_failed": "Signed out on this computer, but {{host}} couldn't end the sign-in on its side. You can remove \"Campbooks CLI\" in the app's connected apps.",
+    "token_env": "CAMPBOOKS_TOKEN is set. Nothing is stored on this computer."
+  },
+  "whoami": {
+    "instance": "Instance",
+    "account": "Account",
+    "scopes": "Access",
+    "workspace": "Workspace",
+    "no_workspace": "none selected",
+    "token_env": "The access token comes from CAMPBOOKS_TOKEN."
+  },
+  "workspaces": {
+    "empty": "You don't belong to any workspace yet.",
+    "now": "Now using the workspace \"{{name}}\"."
+  }
+}

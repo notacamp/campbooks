@@ -521,6 +521,7 @@ async fn an_mcp_agent_calls_only_mcp_operations_never_as_the_person() {
     principal.subject.clone_from(&person);
     principal.client_id = Some(agent.to_owned());
     let workspace = crate::tenancy::WorkspaceId::new().to_string();
+    principal.workspace = Some(workspace.clone());
 
     let output = invoke(
         &state,
@@ -558,7 +559,7 @@ async fn an_mcp_agent_calls_only_mcp_operations_never_as_the_person() {
             "test.look_into_box",
             json!({ "id": "b1", "title": "Q3" }),
         )
-        .in_workspace(workspace),
+        .in_workspace(workspace.clone()),
     )
     .await
     .unwrap();
@@ -585,6 +586,73 @@ async fn an_mcp_agent_calls_only_mcp_operations_never_as_the_person() {
             "{operation}: {error:?}"
         );
     }
+}
+
+/// An MCP agent's call runs only in the workspace its principal is bound
+/// to: another, or none, is refused before dispatch.
+#[tokio::test]
+async fn an_mcp_call_runs_only_in_the_agents_workspace() {
+    let switches = SwitchPorts(std::sync::Arc::default());
+    let state =
+        testing::state(testing::unreachable_pool()).with_membership(std::sync::Arc::new(switches));
+    let (_, state) = app(state);
+    let mut principal = principal(&["test:read"]);
+    principal.subject = uuid::Uuid::now_v7().to_string();
+    let workspace = crate::tenancy::WorkspaceId::new().to_string();
+    principal.workspace = Some(workspace.clone());
+    // Only in the workspace its principal is bound to: another, or none,
+    // is refused before dispatch.
+    for elsewhere in [Some(crate::tenancy::WorkspaceId::new().to_string()), None] {
+        let mut call = Invocation::new(
+            Caller::Mcp,
+            principal.clone(),
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3" }),
+        );
+        call.workspace = elsewhere;
+        let error = invoke(&state, call).await.unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                InvokeError::NotAllowed {
+                    caller: Caller::Mcp,
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+    }
+    let mut unbound = principal.clone();
+    unbound.workspace = None;
+    let error = invoke(
+        &state,
+        Invocation::new(
+            Caller::Mcp,
+            unbound,
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3" }),
+        )
+        .in_workspace(workspace.clone()),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(&error, InvokeError::NotAllowed { .. }),
+        "{error:?}"
+    );
+
+    invoke(
+        &state,
+        Invocation::new(
+            Caller::Mcp,
+            principal,
+            "test.look_into_box",
+            json!({ "id": "b1", "title": "Q3" }),
+        )
+        .in_workspace(workspace),
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]

@@ -58,6 +58,8 @@
     "send_at_busy": "Tienes demasiados envíos programados para ese minuto (el máximo es {{max}}). Elige otra hora.",
     "not_explainable": "Scout no puede explicar esta conversación: está en spam o en la papelera, su bandeja es de solo lectura, no tiene mensajes o dio un aviso de phishing.",
     "explain_unavailable": "Este servidor no tiene un modelo de lenguaje que pueda leer el correo, así que Scout no puede explicar conversaciones aquí.",
-    "members_only": "Solo tú puedes pedir a Scout que explique una conversación, desde tu propia sesión: una aplicación o el asistente no pueden, porque gasta la IA de tu espacio de trabajo."
+    "members_only": "Solo tú puedes pedir a Scout que explique una conversación, desde tu propia sesión: una aplicación o el asistente no pueden, porque gasta la IA de tu espacio de trabajo.",
+    "draft_not_the_agents": "Un agente de IA solo puede descartar borradores escritos por un agente. Este borrador es tuyo: descártalo tú.",
+    "rule_agent_proposals_only": "Un agente de IA solo puede quitar reglas aún propuestas y nunca deshace lo que cambió una regla. Quita esta regla tú."
   }
 }

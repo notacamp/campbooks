@@ -153,6 +153,7 @@ pub async fn handler(
     if row.deleted_at.is_some() || row.pushed_to.is_some() {
         return Err(Error::NotFound);
     }
+    ops::agents_keep_off_shared(&mut tx, workspace.invoked_by, which.event_id).await?;
     let calendar = calendar_of(&mut tx, member, row.calendar_id).await?;
     ensure_writable(&calendar)?;
     let settings = settings::load(&mut tx, member).await?;
@@ -406,3 +407,6 @@ struct UndoValues {
     notes: Option<String>,
     busy: Option<bool>,
 }
+
+#[cfg(test)]
+mod tests;

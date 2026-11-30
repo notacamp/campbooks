@@ -1,0 +1,1 @@
+- **Dependencies with published security fixes are updated.** ammonia, lettre, url, cookie, tokio, zod, setuptools, anyio and idna move to their fixed releases.

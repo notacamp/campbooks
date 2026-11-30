@@ -1549,11 +1549,19 @@ pub async fn remove(
     member_only(&workspace.principal)?;
     rule_runs::lock_running(&mut tx, rule.id).await?;
     // Removed meanwhile (another Undo): nothing left to remove.
-    if matches!(
-        rules::lock_state(&mut tx, rule.id).await?,
-        None | Some(RuleState::Removed)
-    ) {
+    let locked = rules::lock_state(&mut tx, rule.id).await?;
+    if matches!(locked, None | Some(RuleState::Removed)) {
         return Err(Error::NotFound);
+    }
+    // An AI agent (the MCP server, campbooks-cloud#426) takes back only what
+    // it can make, a rule still proposed, and never runs a rule's changes
+    // backwards over the member's mail.
+    if workspace.invoked_by == Some(campbooks_kernel::operations::Caller::Mcp)
+        && (locked != Some(RuleState::Proposed) || query.restore)
+    {
+        return Err(Error::Conflict(
+            crate::MESSAGES.reason("rule_agent_proposals_only"),
+        ));
     }
     // Nothing is put back in an inbox kept read-only.
     // A rule that only showed images changed no mail: nothing to put back.

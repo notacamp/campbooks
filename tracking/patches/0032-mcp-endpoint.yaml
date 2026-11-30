@@ -10,9 +10,9 @@
 # `cargo run -p campbooks-tracking-plan -- apply tracking/patches/0032-mcp-endpoint.yaml`.
 changelog:
   - date: "2026-11-30"
-    plan_version: 32
+    plan_version: 33
     change: "MCP endpoint (campbooks-cloud#426): the actor type agent, an AI agent calling through the MCP server for a person; the events of the operations agents may call list it."
-    pr: ""
+    pr: "#742"
 
 actors:
   - type: "agent"
@@ -80,18 +80,6 @@ events:
     fires_when: "Marking it read changes at least one of its messages (conversations.mark_read), in the transaction of that change. A conversation already read tracks nothing."
     added_in: 2
     openspec_change: "track-conversations-events"
-  - name: "conversations.conversation_spammed"
-    version: 1
-    module: "conversations"
-    object: "conversation"
-    action: "spammed"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, client, assistant, automation, agent]
-    description: "A conversation was reported as spam: out of the inbox, into spam."
-    fires_when: "Reporting it changes at least one of its messages (conversations.report_spam). One already in spam tracks nothing."
-    added_in: 2
-    openspec_change: "track-conversations-events"
   - name: "conversations.conversation_starred"
     version: 1
     module: "conversations"
@@ -150,18 +138,6 @@ events:
     actor_types: [user, client, assistant, automation, agent]
     description: "A conversation was marked unread."
     fires_when: "Marking it unread changes its newest message (conversations.mark_unread). One already unread tracks nothing."
-    added_in: 2
-    openspec_change: "track-conversations-events"
-  - name: "conversations.conversation_unspammed"
-    version: 1
-    module: "conversations"
-    object: "conversation"
-    action: "unspammed"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, client, assistant, automation, agent]
-    description: "A conversation was taken out of spam (Not spam): received mail back in the inbox."
-    fires_when: "Taking it out of spam changes at least one of its messages (conversations.not_spam)."
     added_in: 2
     openspec_change: "track-conversations-events"
   - name: "conversations.conversation_unstarred"
@@ -296,30 +272,6 @@ events:
     fires_when: "The rule is restored (conversations.restore_rule)."
     added_in: 2
     openspec_change: "track-conversations-events"
-  - name: "pages.page_created"
-    version: 1
-    module: "pages"
-    object: "page"
-    action: "created"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, assistant, automation, agent]
-    description: "A page was made, at the top level of a place or under another page, with or without a body. Never its title."
-    fires_when: "pages.create makes it, in the transaction that inserts it."
-    added_in: 12
-    openspec_change: "add-pages-module"
-  - name: "pages.page_trashed"
-    version: 1
-    module: "pages"
-    object: "page"
-    action: "trashed"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, assistant, automation, agent]
-    description: "A page was moved to the trash, with the pages under it."
-    fires_when: "pages.trash puts it in the trash, in that transaction; a page already in the trash tracks nothing."
-    added_in: 12
-    openspec_change: "add-pages-module"
   - name: "pages.section_appended"
     version: 1
     module: "pages"
@@ -380,30 +332,6 @@ events:
     fires_when: "schedule.update_event, or schedule.add_read_items for a later email that updates it, changes its times, in the transaction of the change; the same times again track nothing."
     added_in: 9
     openspec_change: "track-schedule-events"
-  - name: "schedule.calendar_event_pushed"
-    version: 1
-    module: "schedule"
-    object: "calendar_event"
-    action: "pushed"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, assistant, automation, agent, system]
-    description: "An event of a member's Campbooks calendar was copied to one of their provider calendars (Add to my calendar); the snapshot is the copy, whose pushed_from_id is the Campbooks event, now hidden."
-    fires_when: "schedule.push_event, or schedule.add_read_items for a kind the member set an also-add-to calendar for, makes the copy and asks connectors to make it there, in that transaction."
-    added_in: 9
-    openspec_change: "track-schedule-events"
-  - name: "schedule.calendar_event_responded"
-    version: 1
-    module: "schedule"
-    object: "calendar_event"
-    action: "responded"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, assistant, automation, agent]
-    description: "A member answered an invitation (accepted, maybe, declined, or back to not answered); before is the answer they had."
-    fires_when: "schedule.respond_event stores another answer than the one the event had, in that transaction; the same answer again tracks nothing."
-    added_in: 9
-    openspec_change: "track-schedule-events"
   - name: "schedule.calendar_event_restored"
     version: 1
     module: "schedule"
@@ -414,18 +342,6 @@ events:
     actor_types: [user, assistant, automation, agent]
     description: "A deleted event was brought back (the undo of a delete). remade_at_provider says the delete had reached the provider, so the event is made there again."
     fires_when: "schedule.restore_event brings it back, in that transaction."
-    added_in: 9
-    openspec_change: "track-schedule-events"
-  - name: "schedule.calendar_event_unpushed"
-    version: 1
-    module: "schedule"
-    object: "calendar_event"
-    action: "unpushed"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, assistant, automation, agent]
-    description: "A copy on a provider calendar was taken away again; the snapshot is the Campbooks event, shown again."
-    fires_when: "schedule.unpush_event deletes the copy and asks connectors to delete it there, in that transaction."
     added_in: 9
     openspec_change: "track-schedule-events"
   - name: "tasks.task_created"
@@ -474,18 +390,6 @@ events:
     actor_types: [user, assistant, automation, agent]
     description: "An open task was marked not needed after all."
     fires_when: "tasks.not_needed closes it, in that transaction."
-    added_in: 10
-    openspec_change: "track-tasks-events"
-  - name: "tasks.task_reassigned"
-    version: 1
-    module: "tasks"
-    object: "task"
-    action: "reassigned"
-    scope: "workspace"
-    status: "live"
-    actor_types: [user, assistant, automation, agent]
-    description: "An open task went to another member: handed to a teammate (reassignment handed_off: the snapshot's assignee is the teammate, handed_by the member who handed it), or taken back by the member who had handed it off (taken_back). previous_assignee is who had it."
-    fires_when: "tasks.hand_off gives it to another member of the workspace, or tasks.take_back gives it back to the member who handed it, in that transaction."
     added_in: 10
     openspec_change: "track-tasks-events"
   - name: "tasks.task_reopened"

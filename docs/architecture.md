@@ -611,8 +611,8 @@ tools are generated from the catalogue, one per operation opting MCP in
 path, query and body inputs as one object), and a token sees and calls only
 those its scopes allow. A call runs `invoke` as `Caller::Mcp` in the bound
 workspace: exactly the power of the same operation over the API, never a
-send, a delete or a membership change, and a change's result names the tool
-that takes it back. The module adds no operation and owns no schema; the
+send, nothing that reaches other people, and a change's result names the
+tool that takes it back; tokens need MCP scopes only (`campbooks_mcp::tools::ALLOWED_SCOPES`). The module adds no operation and owns no schema; the
 server merges its router when the issuer runs, unless
 `CAMPBOOKS_MCP__ENABLED=off`.
 

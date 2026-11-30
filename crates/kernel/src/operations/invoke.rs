@@ -217,8 +217,9 @@ pub enum InvokeError {
 /// same router HTTP requests reach.
 ///
 /// Before dispatching, the operation must exist, opt the caller in
-/// (`x-campbooks.automation` / `.assistant`), be confirmed when high-risk,
-/// and carry an idempotency key when it mutates. The request then goes
+/// (`x-campbooks.automation` / `.assistant` / `.mcp`), be confirmed when
+/// high-risk, and carry an idempotency key when it mutates; an MCP agent's
+/// call must run in the one workspace its principal is bound to. The request then goes
 /// through the operation's own extractors, so its scope, the workspace
 /// membership and every resource check apply unchanged. The principal is
 /// attached in-process; nothing reachable from outside can set it.
@@ -234,6 +235,18 @@ pub async fn invoke(state: &AppState, invocation: Invocation) -> Result<Output, 
         .ok_or_else(|| InvokeError::UnknownOperation(invocation.operation_id.clone()))?;
     let meta = operation.meta.as_ref();
     if !meta.is_some_and(|meta| meta.allows(invocation.caller)) {
+        return Err(InvokeError::NotAllowed {
+            operation: operation.id.clone(),
+            caller: invocation.caller,
+        });
+    }
+    // An MCP agent's token is bound to one workspace: it runs there, and
+    // only there, whatever the caller of `invoke` says (defence in depth
+    // beside `Workspace<S>`).
+    if invocation.caller == Caller::Mcp
+        && (invocation.workspace.is_none()
+            || invocation.workspace.as_deref() != invocation.principal.workspace.as_deref())
+    {
         return Err(InvokeError::NotAllowed {
             operation: operation.id.clone(),
             caller: invocation.caller,

@@ -86,6 +86,7 @@ pub async fn handler(
     if row.deleted_at.is_some() || row.pushed_to.is_some() {
         return Err(Error::NotFound);
     }
+    ops::agents_keep_off_shared(&mut tx, workspace.invoked_by, path.event_id).await?;
     if row.is_pending() {
         return Err(Error::Conflict(crate::MESSAGES.reason("change_pending")));
     }

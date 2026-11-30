@@ -99,6 +99,10 @@ pub struct NewDraft {
             body = Problem, content_type = "application/problem+json"),
     )
 )]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one transaction: fill, write, attach, mark whose and track the draft"
+)]
 pub async fn handler(
     State(state): State<AppState>,
     workspace: Workspace<ConversationsSend>,
@@ -202,6 +206,7 @@ pub async fn handler(
             .attach(&mut tx, &ws, &attachment.blob, &owner)
             .await?;
     }
+    drafts::mark_whose(&mut tx, workspace.invoked_by, id).await?;
     let draft = drafts::load(&state, &mut tx, access, id, false, Action::Read)
         .await?
         .shown(&state.binding, access)?;

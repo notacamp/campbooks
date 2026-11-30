@@ -328,6 +328,70 @@ async fn not_needed_teaches_and_undo_withdraws_it(db: PgPool) {
     assert!(withdrawn);
 }
 
+/// A verdict an AI agent (or the assistant) gives for Sam changes the need
+/// but files no correction: the labelled examples are Sam's own
+/// (campbooks-cloud#426). Undo still brings the need back.
+#[sqlx::test(migrations = "../../../migrations")]
+async fn an_invoked_verdict_teaches_nothing(db: PgPool) {
+    let kit = Kit::new(db.clone()).await;
+    let (workspace, _, sam) = sams_needs(&kit).await;
+    let id = kit.conversation_of("needs-5").await;
+    let resolve = json!({"conversation_id": id, "outcome": "not_needed",
+        "message_id": kit.message_of("needs-5").await});
+    let by_agent = kit
+        .as_agent(
+            "sam",
+            workspace,
+            ("conversations.resolve_need", resolve.clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(by_agent.body["need"], Value::Null, "{}", by_agent.body);
+    let corrections: i64 = sqlx::query_scalar("SELECT count(*) FROM conversations.corrections")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(corrections, 0, "an agent's answer is no label");
+    let back = kit
+        .as_agent(
+            "sam",
+            workspace,
+            ("conversations.reopen_need", json!({"conversation_id": id})),
+        )
+        .await
+        .unwrap();
+    assert!(back.body["need"].is_object(), "{}", back.body);
+    // The assistant's, the same; Sam's own then teaches.
+    kit.as_assistant(
+        "sam",
+        workspace,
+        ("conversations.resolve_need", resolve),
+        false,
+    )
+    .await
+    .unwrap();
+    let corrections: i64 = sqlx::query_scalar("SELECT count(*) FROM conversations.corrections")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(corrections, 0, "the assistant's answer is no label either");
+    let base = format!("/api/v1/w/{workspace}/conversations/{id}/need");
+    kit.post(&sam, &format!("{base}/reopen"), None).await;
+    let own = kit
+        .post(
+            &sam,
+            &format!("{base}/resolve"),
+            Some(json!({"outcome": "not_needed", "message_id": kit.message_of("needs-5").await})),
+        )
+        .await;
+    assert_eq!(own.status, StatusCode::OK, "{:?}", own.json);
+    let corrections: i64 = sqlx::query_scalar("SELECT count(*) FROM conversations.corrections")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(corrections, 1);
+}
+
 #[sqlx::test(migrations = "../../../migrations")]
 async fn it_is_safe_corrects_the_warning(db: PgPool) {
     let kit = Kit::new(db.clone()).await;
