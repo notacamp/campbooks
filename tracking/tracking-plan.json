@@ -197,7 +197,7 @@
       "change": "MCP protected resource (campbooks-cloud#426): Coverage for identity.protected_resource_metadata_mcp, a public read that tracks nothing.",
       "date": "2026-11-30",
       "plan_version": 31,
-      "pr": "#740"
+      "pr": "#741"
     }
   ],
   "coverage": [
