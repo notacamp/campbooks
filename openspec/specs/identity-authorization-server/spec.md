@@ -363,12 +363,17 @@ resource when redeeming the code or refreshing SHALL be refused with
 SHALL mint for the resource the request names, or the API's. A token for the
 MCP server SHALL carry only scopes a third party may hold (and the OIDC
 scopes), whoever the client is: asking for another SHALL be refused with
-`invalid_scope`. Every access token's `aud` SHALL be its one resource, and a
+`invalid_scope`. An agent that described itself (registered, or by its
+metadata document) MAY ask a token for the MCP server for any of the MCP
+scopes (the kernel's allowlist the MCP tools are built from) besides the
+scopes it named, since a metadata document rarely names Campbooks' scopes;
+the consent screen SHALL still list each scope asked for, and for the API it
+SHALL get only the scopes it named. Every access token's `aud` SHALL be its one resource, and a
 token for one resource SHALL be refused by the other. The issuer SHALL serve RFC 9728
 metadata for the API at `/.well-known/oauth-protected-resource/api` and
 `/.well-known/oauth-protected-resource`, and for the MCP server at
 `/.well-known/oauth-protected-resource/mcp` (`resource`,
-`authorization_servers`, the scopes a third party may hold,
+`authorization_servers`, the OIDC scopes and the MCP scopes,
 `bearer_methods_supported`), and every Bearer challenge of the API (401, and
 403 `insufficient_scope`) SHALL carry
 `resource_metadata="<origin>/.well-known/oauth-protected-resource/api"`.
@@ -404,6 +409,18 @@ metadata for the API at `/.well-known/oauth-protected-resource/api` and
 #### Scenario: A workspace's client for the MCP server
 - **WHEN** a workspace's confidential client asks with `client_credentials` and `resource=<origin>/mcp`
 - **THEN** the access token's `aud` is `<origin>/mcp`
+
+#### Scenario: An agent that named no scope connects to the MCP server
+- **WHEN** an agent whose metadata names no scope (such as Claude Code's metadata document) asks with `resource=<origin>/mcp` for every scope the MCP server's metadata lists
+- **THEN** it reaches the consent screen, and once allowed its token's `aud` is `<origin>/mcp` and its `scope` is every scope it asked for
+
+#### Scenario: The same agent for the API
+- **WHEN** that agent asks for the same scopes without a resource (the API's)
+- **THEN** the answer is `invalid_scope`: for the API it reads only
+
+#### Scenario: What no MCP tool needs
+- **WHEN** that agent asks with `resource=<origin>/mcp` for a scope outside the MCP scopes, such as `assistant:write`
+- **THEN** the answer is `invalid_scope`, and the MCP server's metadata does not list it
 
 ### Requirement: Dynamic client registration
 Dynamic registration SHALL be off unless

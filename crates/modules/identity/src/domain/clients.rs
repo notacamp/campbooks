@@ -237,6 +237,19 @@ impl Client {
             Some(allowed) => third_party_may_hold(scope) && allowed.iter().any(|s| s == scope),
         }
     }
+
+    /// Whether it may ask for `scope` in a token for the MCP server
+    /// (campbooks-cloud#426): what [`Self::may_ask_for`] allows and, for an
+    /// agent that described itself (registered, or by its metadata
+    /// document), every scope the MCP tools need, whatever it named. A
+    /// metadata document rarely names Campbooks' scopes, so it would
+    /// otherwise only read; the consent screen still asks for each one.
+    pub fn may_ask_for_mcp(&self, scope: &str, catalogue: &[ScopeInfo]) -> bool {
+        self.may_ask_for(scope, catalogue)
+            || (matches!(self.kind, Kind::Dynamic | Kind::MetadataDocument)
+                && campbooks_kernel::operations::MCP_SCOPES.contains(&scope)
+                && catalogue.iter().any(|s| s.name == scope))
+    }
 }
 
 /// Scopes only Campbooks' own apps may hold, besides every `identity:*`
@@ -816,6 +829,46 @@ mod tests {
         let native = clients.first_party_client(NATIVE_CLIENT_ID).unwrap();
         assert!(native.may_ask_for("identity:read", &catalogue));
         assert_eq!(third_party_scopes(&catalogue), ["system:read"]);
+    }
+
+    #[test]
+    fn an_agent_may_ask_the_mcp_server_for_what_its_tools_need() {
+        let catalogue = [
+            ScopeInfo {
+                name: "tasks:write",
+                description: "",
+            },
+            ScopeInfo {
+                name: "assistant:write",
+                description: "",
+            },
+            ScopeInfo {
+                name: "workspaces:write",
+                description: "",
+            },
+        ];
+        // Registered for `system:read` and `identity:read` only.
+        let mut agent = public(&[]);
+        assert!(!agent.may_ask_for("tasks:write", &catalogue), "the API's");
+        assert!(agent.may_ask_for_mcp("tasks:write", &catalogue));
+        assert!(agent.may_ask_for_mcp("openid", &catalogue));
+        for never in ["assistant:write", "workspaces:write", "identity:read"] {
+            assert!(!agent.may_ask_for_mcp(never, &catalogue), "{never}");
+        }
+        assert!(
+            !agent.may_ask_for_mcp("schedule:write", &catalogue),
+            "not in the catalogue"
+        );
+        agent.kind = Kind::MetadataDocument;
+        assert!(agent.may_ask_for_mcp("tasks:write", &catalogue));
+        // A workspace's or an instance's client keeps what it was given.
+        for kind in [Kind::Workspace, Kind::Instance] {
+            agent.kind = kind;
+            assert!(
+                !agent.may_ask_for_mcp("tasks:write", &catalogue),
+                "{kind:?}"
+            );
+        }
     }
 
     #[test]
