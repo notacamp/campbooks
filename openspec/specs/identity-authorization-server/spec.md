@@ -332,11 +332,20 @@ token.
 - **THEN** the token is bound to its workspace and the API answers its workspace's routes and 404 for another's
 
 ### Requirement: Resource indicators and protected-resource metadata
-The API's resource identifier SHALL be `<public origin>/api`. A `resource`
-other than it, at `/oauth2/authorize` or `/oauth2/token`, SHALL be refused
-with `invalid_target`. The issuer SHALL serve RFC 9728 metadata for it at
-`/.well-known/oauth-protected-resource/api` and
-`/.well-known/oauth-protected-resource` (`resource`,
+The issuer SHALL mint tokens for two resources: the API's, `<public
+origin>/api`, and the MCP server's, `<public origin>/mcp`. A `resource` at
+`/oauth2/authorize` or `/oauth2/token` SHALL equal one of them exactly (no
+normalisation, no trailing slash, no other origin), or be refused with
+`invalid_target`; a request that names none SHALL be for the API. A code
+SHALL be for the resource it was authorized for, and its refresh tokens for
+the same one: naming the other resource when redeeming the code or refreshing
+SHALL be refused with `invalid_target` and SHALL spend or rotate nothing.
+`client_credentials` SHALL mint for the resource the request names, or the
+API's. Every access token's `aud` SHALL be its one resource, and a token for
+one resource SHALL be refused by the other. The issuer SHALL serve RFC 9728
+metadata for the API at `/.well-known/oauth-protected-resource/api` and
+`/.well-known/oauth-protected-resource`, and for the MCP server at
+`/.well-known/oauth-protected-resource/mcp` (`resource`,
 `authorization_servers`, the scopes a third party may hold,
 `bearer_methods_supported`), and every Bearer challenge of the API (401, and
 403 `insufficient_scope`) SHALL carry
@@ -349,6 +358,26 @@ with `invalid_target`. The issuer SHALL serve RFC 9728 metadata for it at
 #### Scenario: Another resource
 - **WHEN** a client asks for a token for `https://other.example.com/api`
 - **THEN** the answer is `invalid_target`
+
+#### Scenario: An MCP agent finds the issuer
+- **WHEN** an agent reads `/.well-known/oauth-protected-resource/mcp`
+- **THEN** the document's `resource` is `<origin>/mcp` and it names the issuer
+
+#### Scenario: A token for the MCP server
+- **WHEN** an agent authorizes with `resource=<origin>/mcp` and redeems the code with the same resource
+- **THEN** the access token's `aud` is `<origin>/mcp`, and the API answers 401 to it
+
+#### Scenario: A grant stays for its resource
+- **WHEN** a code authorized for `<origin>/mcp` is redeemed, or its refresh token refreshed, with `resource=<origin>/api`
+- **THEN** the answer is `invalid_target`, the code or refresh token still works for `<origin>/mcp`, and a refresh with no resource gives a token for `<origin>/mcp`
+
+#### Scenario: Another origin's MCP server
+- **WHEN** a client asks for a token for `https://other.example.com/mcp`, or for `<origin>/mcp/`
+- **THEN** the answer is `invalid_target`
+
+#### Scenario: A workspace's client for the MCP server
+- **WHEN** a workspace's confidential client asks with `client_credentials` and `resource=<origin>/mcp`
+- **THEN** the access token's `aud` is `<origin>/mcp`
 
 ### Requirement: Dynamic client registration
 Dynamic registration SHALL be off unless
