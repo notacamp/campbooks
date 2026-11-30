@@ -676,6 +676,7 @@ async fn an_mcp_agent_gets_tokens_for_the_mcp_server_that_the_api_refuses(db: Pg
         )
         .await;
     assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    assert_eq!(refused.json()["code"], "invalid_token", "{}", refused.body);
     step("GET /api/v1/w/<Home>/inboxes with it -> 401");
 
     // Refreshing keeps it the MCP server's.
@@ -745,8 +746,17 @@ async fn an_mcp_agent_gets_tokens_for_the_mcp_server_that_the_api_refuses(db: Pg
         )
         .await;
     assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    assert_eq!(refused.json()["code"], "invalid_token", "{}", refused.body);
     let other = token_request(&browser, &credentials("https://other.example.com/mcp")).await;
     assert_eq!(other.json()["error"], "invalid_target");
+    // It never gets what a third party may not hold, for either resource.
+    let mut more = credentials(&mcp).to_vec();
+    more.push((
+        "scope".to_owned(),
+        "conversations:read identity:clients".to_owned(),
+    ));
+    let more = token_request(&browser, &more).await;
+    assert_eq!(more.json()["error"], "invalid_scope", "{}", more.body);
     step(
         "client_credentials with resource=<origin>/mcp: aud = <origin>/mcp, refused by the API; another origin's: invalid_target",
     );
