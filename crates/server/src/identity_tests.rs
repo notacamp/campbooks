@@ -522,6 +522,236 @@ pub(crate) async fn create_workspace(browser: &mut Browser, name: &str) -> Strin
     created.json()["id"].as_str().unwrap().to_owned()
 }
 
+/// `/oauth2/token` with the form `pairs`, from an outside client.
+async fn token_request(browser: &Browser, pairs: &[(String, String)]) -> Reply {
+    let pairs: Vec<(&str, &str)> = pairs
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    browser.form("/oauth2/token", &pairs).await
+}
+
+/// The claims of JWT `token` (unverified).
+fn claims_of(token: &str) -> Value {
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    let payload = token.split('.').nth(1).unwrap();
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).unwrap()).unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_mcp_agent_gets_tokens_for_the_mcp_server_that_the_api_refuses(db: PgPool) {
+    let (mut browser, google, _) = world(db.clone()).await;
+    println!("\nAn MCP agent asks for tokens for <origin>/mcp (RFC 8707, MCP authorization):");
+    sign_up_through_bff(&mut browser, &google).await;
+    let home = create_workspace(&mut browser, "Home").await;
+    let api = format!("{ORIGIN}/api");
+    let mcp = format!("{ORIGIN}/mcp");
+
+    // The MCP server's metadata names it and the issuer; the root stays the
+    // API's.
+    let metadata = browser
+        .raw(
+            Method::GET,
+            "/.well-known/oauth-protected-resource/mcp",
+            &[],
+            None,
+        )
+        .await;
+    assert_eq!(metadata.status, StatusCode::OK, "{}", metadata.body);
+    assert_eq!(metadata.json()["resource"], mcp);
+    assert_eq!(metadata.json()["authorization_servers"][0], ORIGIN);
+    assert_eq!(metadata.json()["resource_name"], "Campbooks MCP");
+    let root = browser
+        .raw(
+            Method::GET,
+            "/.well-known/oauth-protected-resource",
+            &[],
+            None,
+        )
+        .await;
+    assert_eq!(root.json()["resource"], api);
+    step("GET /.well-known/oauth-protected-resource/mcp -> resource <origin>/mcp, the issuer");
+
+    // It registers itself and is allowed in Home, for the MCP server.
+    let callback = "http://127.0.0.1:33419/callback";
+    let registered = browser
+        .raw(
+            Method::POST,
+            "/oauth2/register",
+            &[("content-type", "application/json")],
+            Some(
+                serde_json::json!({
+                    "client_name": "Desk Agent",
+                    "redirect_uris": [callback],
+                    "grant_types": ["authorization_code", "refresh_token"],
+                    "scope": "conversations:read workspaces:read offline_access",
+                })
+                .to_string(),
+            ),
+        )
+        .await;
+    assert_eq!(
+        registered.status,
+        StatusCode::CREATED,
+        "{}",
+        registered.body
+    );
+    let client = registered.json()["client_id"].as_str().unwrap().to_owned();
+    let authorize_url = |resource: &str, verifier: &str| {
+        let mut url = url::Url::parse(&format!("{ORIGIN}/oauth2/authorize")).unwrap();
+        url.query_pairs_mut()
+            .append_pair("response_type", "code")
+            .append_pair("client_id", &client)
+            .append_pair("redirect_uri", callback)
+            .append_pair("scope", "conversations:read workspaces:read offline_access")
+            .append_pair("state", "agent-state")
+            .append_pair(
+                "code_challenge",
+                &campbooks_kernel::crypto::pkce_challenge(verifier),
+            )
+            .append_pair("code_challenge_method", "S256")
+            .append_pair("resource", resource);
+        url.to_string()
+    };
+    let verifier = campbooks_kernel::crypto::random_token();
+    let elsewhere = browser
+        .get(&authorize_url("https://other.example.com/mcp", &verifier))
+        .await
+        .location();
+    assert!(elsewhere.contains("error=invalid_target"), "{elsewhere}");
+    let to_consent = browser
+        .get(&authorize_url(&mcp, &verifier))
+        .await
+        .location();
+    let request = to_consent
+        .trim_start_matches("/consent?request=")
+        .to_owned();
+    let allowed = browser
+        .send(
+            Method::POST,
+            &format!("/auth/consent/{request}"),
+            Some(serde_json::json!({ "decision": "allow", "workspace_id": home })),
+        )
+        .await;
+    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.body);
+    let back = url::Url::parse(allowed.json()["redirect"].as_str().unwrap()).unwrap();
+    let code = back
+        .query_pairs()
+        .find(|(k, _)| k == "code")
+        .unwrap()
+        .1
+        .into_owned();
+    step(
+        "authorize with resource=<origin>/mcp (another origin's /mcp: invalid_target); allowed in Home",
+    );
+
+    let exchange = |resource: &str| {
+        [
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", callback),
+            ("code_verifier", verifier.as_str()),
+            ("client_id", client.as_str()),
+            ("resource", resource),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    };
+    let for_api = token_request(&browser, &exchange(&api)).await;
+    assert_eq!(for_api.status, StatusCode::BAD_REQUEST, "{}", for_api.body);
+    assert_eq!(for_api.json()["error"], "invalid_target");
+    let tokens = token_request(&browser, &exchange(&mcp)).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.body);
+    let access = tokens.json()["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(claims_of(&access)["aud"], mcp);
+    assert_eq!(claims_of(&access)["workspace_id"], home);
+    step("the code for the API: invalid_target; for the MCP server: a token, aud = <origin>/mcp");
+
+    // The API refuses it: a token for one resource is not one for another.
+    let refused = browser
+        .raw(
+            Method::GET,
+            &format!("/api/v1/w/{home}/inboxes"),
+            &[("authorization", &format!("Bearer {access}"))],
+            None,
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    step("GET /api/v1/w/<Home>/inboxes with it -> 401");
+
+    // Refreshing keeps it the MCP server's.
+    let refresh = |token: &str, resource: Option<&str>| {
+        let mut pairs = vec![
+            ("grant_type", "refresh_token"),
+            ("refresh_token", token),
+            ("client_id", client.as_str()),
+        ];
+        pairs.extend(resource.map(|r| ("resource", r)));
+        pairs
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let mut token = tokens.json()["refresh_token"].as_str().unwrap().to_owned();
+    let for_api = token_request(&browser, &refresh(&token, Some(&api))).await;
+    assert_eq!(for_api.status, StatusCode::BAD_REQUEST, "{}", for_api.body);
+    assert_eq!(for_api.json()["error"], "invalid_target");
+    for resource in [None, Some(mcp.as_str())] {
+        let next = token_request(&browser, &refresh(&token, resource)).await;
+        assert_eq!(next.status, StatusCode::OK, "{resource:?}: {}", next.body);
+        let access = next.json()["access_token"].as_str().unwrap().to_owned();
+        assert_eq!(claims_of(&access)["aud"], mcp, "{resource:?}");
+        token = next.json()["refresh_token"].as_str().unwrap().to_owned();
+    }
+    step(
+        "refresh with resource=<origin>/api: invalid_target; without, or /mcp: aud = <origin>/mcp",
+    );
+
+    // A workspace's own client may ask for the MCP server too.
+    let created = browser
+        .send(
+            Method::POST,
+            &format!("/bff/api/v1/w/{home}/identity/clients"),
+            Some(
+                serde_json::json!({ "name": "Nightly export", "type": "confidential",
+                "scopes": ["conversations:read"] }),
+            ),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let sync = created.json()["client"]["client_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let secret = created.json()["client_secret"].as_str().unwrap().to_owned();
+    let credentials = |resource: &str| {
+        [
+            ("grant_type", "client_credentials"),
+            ("client_id", sync.as_str()),
+            ("client_secret", secret.as_str()),
+            ("resource", resource),
+        ]
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    };
+    let for_mcp = token_request(&browser, &credentials(&mcp)).await;
+    assert_eq!(for_mcp.status, StatusCode::OK, "{}", for_mcp.body);
+    let access = for_mcp.json()["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(claims_of(&access)["aud"], mcp);
+    let refused = browser
+        .raw(
+            Method::GET,
+            &format!("/api/v1/w/{home}/inboxes"),
+            &[("authorization", &format!("Bearer {access}"))],
+            None,
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+    let other = token_request(&browser, &credentials("https://other.example.com/mcp")).await;
+    assert_eq!(other.json()["error"], "invalid_target");
+    step(
+        "client_credentials with resource=<origin>/mcp: aud = <origin>/mcp, refused by the API; another origin's: invalid_target",
+    );
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_agent_finds_the_issuer_registers_is_allowed_and_calls_one_workspace(db: PgPool) {
     let logs = Logs::default();
