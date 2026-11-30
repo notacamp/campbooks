@@ -414,11 +414,7 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
     );
 
     // A tool its scopes do not allow, or none at all: invalid params.
-    for tool in [
-        "conversations_create_draft",
-        "conversations_send_draft",
-        "nope",
-    ] {
+    for tool in ["schedule_list_events", "conversations_send_draft", "nope"] {
         let refused = agent
             .rpc("tools/call", json!({ "name": tool, "arguments": {} }))
             .await;
