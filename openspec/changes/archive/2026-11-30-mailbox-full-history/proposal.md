@@ -75,5 +75,5 @@ the client's connectors module.
   the risk.
 - Analysing any historical message later "on demand" from a member's click:
   that is a separate decision.
-- A new tracked event: the import adds no tracked event, so no tracking-plan
-  patch (a history batch tracks nothing).
+- A tracked event: the import adds none (a history batch tracks nothing); the
+  tracking plan only gains the Coverage row of the new job (patch 0033).

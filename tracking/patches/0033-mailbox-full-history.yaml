@@ -1,0 +1,17 @@
+# A mailbox reads its whole history (campbooks-cloud#433, OpenSpec change
+# mailbox-full-history): the job connectors.read_history reads the mail older
+# than a stream's live window into the same index and change batches. It adds no
+# event: a history batch tracks nothing (it is not mail arriving), so the job
+# only needs its Coverage row.
+# Applied with
+# `cargo run -p campbooks-tracking-plan -- apply tracking/patches/0033-mailbox-full-history.yaml`.
+changelog:
+  - date: "2026-11-30"
+    plan_version: 34
+    change: "Mailbox history (campbooks-cloud#433): the job connectors.read_history reads a mailbox's older mail and tracks nothing of its own; no new event."
+    pr: "#746"
+
+coverage:
+  - kind: "job"
+    name: "connectors.read_history"
+    exemption: "maintenance: reads the mail older than a mailbox's live window into the index (a history batch is not mail arriving, so it tracks nothing); no action of anyone"

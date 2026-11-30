@@ -1151,6 +1151,19 @@ mod tests {
             // The chats' expiry (assistant, campbooks-cloud#305): which
             // workspaces hold a chat to expire, read only.
             ("assistant.chats", "maintenance_reads_chats", "SELECT"),
+            // The history imports of mailboxes (connectors,
+            // campbooks-cloud#433): which imports are due, read and leased
+            // (ids and times), as the stream dispatcher does.
+            (
+                "connectors.history_imports",
+                "maintenance_leases_history",
+                "UPDATE",
+            ),
+            (
+                "connectors.history_imports",
+                "maintenance_reads_history",
+                "SELECT",
+            ),
             // The IMAP IDLE pools (connectors, campbooks-cloud#318): claim,
             // renew and release leases (holders and times only, a trigger
             // keeps the rest), never insert or delete.

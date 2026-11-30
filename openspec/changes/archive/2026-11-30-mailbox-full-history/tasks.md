@@ -26,7 +26,7 @@
 
 - [x] 4.1 OpenAPI regenerated
 - [x] 4.2 Client types regenerated
-- [x] 4.3 Tracking plan: nothing added (a history batch tracks nothing)
+- [x] 4.3 Tracking plan: patch 0033, the job's Coverage row (no event: a history batch tracks nothing)
 - [x] 4.4 Changelog entry file (`changelog/unreleased/`)
 - [x] 4.5 `architecture.toml`: the history dispatcher's maintenance scope
 - [ ] 4.6 Gates green
