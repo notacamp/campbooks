@@ -4,7 +4,8 @@ People want their AI agents (Claude Code, Claude Desktop, other MCP clients)
 to work with their Campbooks: read what needs them, file a task, archive a
 thread, find a free slot. The previous change (`mcp-protected-resource`)
 lets the in-process issuer mint tokens for `<origin>/mcp`, a resource of its
-own. This change serves the MCP server at that URL, so an agent a person
+own, and `mcp-tool-catalogue` decides which operations agents may call.
+This change serves the MCP server at that URL, so an agent a person
 allowed in one workspace can list and call Campbooks' operations as tools.
 
 Tracking issue: https://github.com/notacamp/campbooks-cloud/issues/426
@@ -19,34 +20,18 @@ Tracking issue: https://github.com/notacamp/campbooks-cloud/issues/426
 
 ## What Changes
 
-- **Kernel, operations**: a third kind of in-process caller, `Caller::Mcp`,
-  and an opt-in flag `x-campbooks.mcp` (`Operation::mcp()`). An MCP call is
-  never the person's own (`Workspace::invoked_by`). `invoke` sends an
-  operation's declared query parameters to the query string when the
-  operation also takes a body.
-- **Kernel, rate limits**: MCP calls are counted in a bucket of their own per
-  (person, agent), at the read and write limits, apart from the person's
-  apps.
-- **Kernel and tracking plan**: a new actor type `agent` (the agent's client
-  id when Campbooks minted it, on behalf of the person); the events of the
-  operations agents may call list it.
-- **`cargo xtask arch`**: an MCP operation is low-risk, in a workspace,
-  answers JSON only, never shows a secret once, never requires `identity:*`,
-  `workspaces:write`, `workspaces:admin` or `admin:access`, and, when it
-  changes data, names an MCP undo or is the undo of one.
-- **Opt-ins**: the 71 assistant operations that pass those rules opt MCP in.
 - **New module `crates/modules/mcp`**: the MCP server, Streamable HTTP,
-  stateless, JSON only, hand-rolled (no SDK), with tools generated from the
-  catalogue. It depends on the kernel only and adds no operation and no
-  schema.
+  stateless, JSON only, hand-rolled (no SDK). Tools are generated from the
+  operations that opt MCP in (previous change, `mcp-tool-catalogue`), and a
+  call invokes its operation as `Caller::Mcp` in the one workspace the
+  agent's token is bound to. It depends on the kernel only and adds no
+  operation and no schema.
 - **Server**: merges the MCP router where the in-process issuer runs and
   `CAMPBOOKS_MCP__ENABLED` is not off (default on).
-- Docs: `docs/architecture.md`, `docs/tracking.md`, `deploy/README.md`
-  ("Connect an AI agent (MCP)").
+- Docs: `docs/architecture.md`, `deploy/README.md` ("Connect an AI agent
+  (MCP)"), `deploy/.env.example`.
 
-Modules touched: kernel (operations, rate limits, tracking), the tracking
-plan crate, xtask, every module whose assistant operations opt MCP in (one
-`.mcp()` each), a new module `mcp`, and the server. The new module depends
+Modules touched: a new module `mcp`, and the server. The new module depends
 on `campbooks-kernel` only; no `architecture.toml` entry is needed.
 
 ## Non-goals
@@ -58,5 +43,4 @@ on `campbooks-kernel` only; no `architecture.toml` entry is needed.
 - MCP with an outside identity provider (no `/mcp` without the in-process
   issuer).
 - Changes to the consent screen.
-- Opting in reads the assistant does not have yet (listed in the PR for the
-  owner to decide).
+- Which operations agents may call (decided in `mcp-tool-catalogue`).
