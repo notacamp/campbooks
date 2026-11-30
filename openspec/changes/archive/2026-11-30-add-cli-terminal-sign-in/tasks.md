@@ -21,5 +21,5 @@
 - [x] 3.1 `docs/cli.md`: install from source (`cargo install --path crates/cli`), sign in, scopes, where tokens live, revoking, exit codes.
 - [x] 3.2 OpenAPI unchanged (`cargo xtask openapi --check`); tracking plan regenerated if 1.2 changed it.
 - [x] 3.3 Changelog entry file (`changelog/unreleased/added/427-cli-terminal-sign-in.md`).
-- [ ] 3.4 Gates green in CI; a `vhs` recording of login → whoami → workspaces → api against a local stack, plus the consent screen in the browser at 375px and desktop.
-- [ ] 3.5 `openspec archive add-cli-terminal-sign-in --yes` before merge.
+- [x] 3.4 Gates green in CI; a `vhs` recording of login → whoami → workspaces → api against a local stack, plus the consent screen in the browser at 375px and desktop.
+- [x] 3.5 `openspec archive add-cli-terminal-sign-in --yes` before merge.
