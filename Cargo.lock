@@ -909,12 +909,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "campbooks-kernel",
- "figment",
  "http-body-util",
  "serde_json",
  "tokio",
  "tower",
  "tracing",
+ "url",
 ]
 
 [[package]]

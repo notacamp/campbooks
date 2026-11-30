@@ -211,6 +211,10 @@ pub async fn protected_resource_root(State(ctx): State<Ctx>) -> Result<Json<serd
 )]
 pub async fn protected_resource_mcp(State(ctx): State<Ctx>) -> Result<Json<serde_json::Value>> {
     let issuer = ctx.issuer()?;
+    // Switched off (`CAMPBOOKS_MCP__ENABLED=off`): no MCP server to describe.
+    if !issuer.mcp_served {
+        return Err(campbooks_kernel::Error::NotFound);
+    }
     Ok(Json(resource_metadata(
         issuer,
         &issuer.mcp_resource,

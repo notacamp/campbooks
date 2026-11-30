@@ -54,12 +54,25 @@ pub(crate) enum Message {
     Response,
 }
 
-/// Read one message from a POST body.
-pub(crate) fn parse(body: &[u8]) -> Result<Message, RpcError> {
-    let value: Value = serde_json::from_slice(body)
-        .map_err(|_| RpcError::new(code::PARSE_ERROR, "Parse error: the body is not JSON"))?;
-    let invalid =
-        |why: &str| RpcError::new(code::INVALID_REQUEST, format!("Invalid request: {why}"));
+/// Read one message from a POST body. A refusal carries the request's id
+/// when it has a valid one, so the client can match the error.
+pub(crate) fn parse(body: &[u8]) -> Result<Message, (Value, RpcError)> {
+    parse_message(body).map_err(|(id, error)| (id.unwrap_or(Value::Null), error))
+}
+
+fn parse_message(body: &[u8]) -> Result<Message, (Option<Value>, RpcError)> {
+    let value: Value = serde_json::from_slice(body).map_err(|_| {
+        (
+            None,
+            RpcError::new(code::PARSE_ERROR, "Parse error: the body is not JSON"),
+        )
+    })?;
+    let invalid = |why: &str| {
+        (
+            None,
+            RpcError::new(code::INVALID_REQUEST, format!("Invalid request: {why}")),
+        )
+    };
     let message = match value {
         Value::Array(_) => return Err(invalid("batches are not supported; send one message")),
         Value::Object(message) => message,
@@ -77,13 +90,21 @@ pub(crate) fn parse(body: &[u8]) -> Result<Message, RpcError> {
     let Some(method) = method.as_str() else {
         return Err(invalid("`method` must be a string"));
     };
+    // The id, when it is one, names the request in a refusal of its params.
+    let id = message
+        .get("id")
+        .filter(|id| id.is_string() || id.is_number())
+        .cloned();
     let params = match message.get("params") {
         None => None,
         Some(params @ Value::Object(_)) => Some(params.clone()),
         Some(_) => {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "Invalid params: `params` must be an object",
+            return Err((
+                id,
+                RpcError::new(
+                    code::INVALID_PARAMS,
+                    "Invalid params: `params` must be an object",
+                ),
             ));
         }
     };
@@ -120,7 +141,7 @@ mod tests {
     use super::*;
 
     fn code_of(body: &str) -> i64 {
-        parse(body.as_bytes()).unwrap_err().code
+        parse(body.as_bytes()).unwrap_err().1.code
     }
 
     #[test]
@@ -197,6 +218,15 @@ mod tests {
             code_of(r#"{"jsonrpc":"2.0","id":1,"method":"ping","params":[1]}"#),
             code::INVALID_PARAMS
         );
+    }
+
+    #[test]
+    fn a_refusal_of_the_params_names_the_request() {
+        let (id, error) =
+            parse(br#"{"jsonrpc":"2.0","id":"x","method":"ping","params":[1]}"#).unwrap_err();
+        assert_eq!((id, error.code), (json!("x"), code::INVALID_PARAMS));
+        let (id, _) = parse(b"[]").unwrap_err();
+        assert_eq!(id, Value::Null);
     }
 
     #[test]

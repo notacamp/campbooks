@@ -768,7 +768,8 @@ workspace only.
   asks for a token for `https://<host>/mcp` (a token for the API is refused there, and an
   MCP token by the API), and opens the consent screen in the browser.
 - **Revoke** an agent under Settings → Apps and integrations: its token stops at once.
-- **Turn it off** with `CAMPBOOKS_MCP__ENABLED=off`: `/mcp` is then not served. Behind a
+- **Turn it off** with `CAMPBOOKS_MCP__ENABLED=off`: `/mcp` is then not served, and the
+  built-in sign-in mints no token for it (a token asked for, or refreshed, is refused). Behind a
   reverse proxy, forward `/mcp` to the server like `/api`.
 - Each tool call is logged once (`mcp tool called`: the tool, the agent's client id, the
   workspace, the status and how long it took, never what it read or wrote) and counted in

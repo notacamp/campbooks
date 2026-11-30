@@ -208,7 +208,7 @@ fn tool(
         "inputSchema": input,
         "annotations": {
             "readOnlyHint": !meta.mutates,
-            "destructiveHint": false,
+            "destructiveHint": meta.mutates && destructive(operation),
             "idempotentHint": !meta.mutates,
             "openWorldHint": false,
         },
@@ -321,7 +321,43 @@ fn input_schema(
     if !defs.is_empty() {
         input["$defs"] = Value::Object(defs);
     }
+    strip_examples(&mut input);
     Ok((input, arguments))
+}
+
+/// Drop OpenAPI's `example` keyword (no JSON Schema keyword; JSON Schema's is
+/// `examples`) from `schema` and every schema in it, leaving a property or a
+/// definition named `example` alone, and values (`enum`, `const`,
+/// `default`, `examples`) as they are.
+fn strip_examples(schema: &mut Value) {
+    match schema {
+        Value::Object(fields) => {
+            fields.remove("example");
+            for (key, value) in fields.iter_mut() {
+                match (key.as_str(), value) {
+                    (
+                        "properties" | "patternProperties" | "$defs" | "definitions",
+                        Value::Object(named),
+                    ) => named.values_mut().for_each(strip_examples),
+                    ("enum" | "const" | "default" | "examples", _) => {}
+                    (_, value) => strip_examples(value),
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(strip_examples),
+        _ => {}
+    }
+}
+
+/// Whether a change may remove something (MCP's `destructiveHint`): an
+/// HTTP DELETE, or an operation whose verb deletes, trashes, removes or
+/// discards.
+fn destructive(operation: &OperationInfo) -> bool {
+    let verb = operation.id.split_once('.').map_or("", |(_, verb)| verb);
+    operation.method == axum::http::Method::DELETE
+        || ["delete", "trash", "remove", "discard"]
+            .iter()
+            .any(|word| verb.starts_with(word))
 }
 
 /// `schema`, following a component reference (and a chain of them).
@@ -486,7 +522,14 @@ mod tests {
         assert_refs_resolve(input, input, at);
         assert!(!input.to_string().contains(COMPONENT), "{at}");
         assert_eq!(definition["annotations"]["readOnlyHint"], !tool.mutates);
-        assert_eq!(definition["annotations"]["destructiveHint"], false);
+        assert_eq!(
+            definition["annotations"]["destructiveHint"],
+            tool.mutates && destructive(catalogue.get(&tool.operation).unwrap())
+        );
+        assert!(
+            !input.to_string().contains("\"example\":"),
+            "{at}: an OpenAPI example"
+        );
         if tool.mutates {
             assert!(description.contains("Changes data"), "{at}: {description}");
             if let Some(undo) = &tool.undo {
@@ -543,6 +586,18 @@ mod tests {
             "changes_stream",
         ] {
             assert!(tools.get(absent).is_none(), "{absent}");
+        }
+        for (name, removes) in [
+            ("conversations_delete_draft", true),
+            ("schedule_delete_event", true),
+            ("conversations_trash", true),
+            ("conversations_remove_rule", true),
+            ("conversations_archive", false),
+            ("tasks_create", false),
+            ("conversations_list", false),
+        ] {
+            let hint = &tools.get(name).unwrap().definition["annotations"]["destructiveHint"];
+            assert_eq!(hint, removes, "{name}");
         }
         let create = tools.get("tasks_create").unwrap();
         assert_eq!(create.undo.as_deref(), Some("tasks_not_needed"));
@@ -664,9 +719,10 @@ mod tests {
             }}},
             "components": {"schemas": {
                 "WorkspaceId": {"type": "string"},
-                "Plant": {"type": "object", "required": ["root"],
+                "Plant": {"type": "object", "required": ["root"], "example": {"root": {}},
                     "properties": {"root": {"$ref": "#/components/schemas/Node"},
-                        "note": {"type": ["string", "null"]}}},
+                        "note": {"type": ["string", "null"], "example": "Water it."},
+                        "example": {"type": "boolean", "default": {"example": 1}}}},
                 "Node": {"type": "object", "properties": {
                     "children": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}},
                     "leaf": {"$ref": "#/components/schemas/Leaf"}}},
@@ -698,7 +754,17 @@ mod tests {
         assert_refs_resolve(input, input, "pages_plant");
         assert_eq!(
             tool.arguments,
-            BTreeSet::from(["dry", "note", "root", "tree_id"].map(String::from))
+            BTreeSet::from(["dry", "example", "note", "root", "tree_id"].map(String::from))
+        );
+        // OpenAPI's `example` keyword goes; a property named so, and a
+        // default's value, stay.
+        assert_eq!(
+            input["properties"]["note"],
+            json!({"type": ["string", "null"]})
+        );
+        assert_eq!(
+            input["properties"]["example"],
+            json!({"type": "boolean", "default": {"example": 1}})
         );
         assert_eq!(tool.definition["title"], "Plant a tree");
         assert_eq!(

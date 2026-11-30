@@ -100,8 +100,9 @@ pub const SECURITY_HEADERS: [(HeaderName, &str); 3] = [
 pub const NO_STORE_PREFIXES: [&str; 3] = ["/api/", "/bff/", "/admin/"];
 
 /// Exact paths outside those prefixes that are never stored either: the
-/// probe alias, whose answer must always be live.
-const NO_STORE_PATHS: [&str; 1] = [UP_PATH];
+/// probe alias, whose answer must always be live, and the MCP server, whose
+/// answers carry people's data.
+const NO_STORE_PATHS: [&str; 2] = [UP_PATH, campbooks_mcp::PATH];
 
 /// `Cache-Control: no-store` and `Pragma: no-cache` on every response under
 /// [`NO_STORE_PREFIXES`], whatever the handler set (a handler's own
@@ -156,9 +157,6 @@ pub struct Composition {
     /// The pages module's switch (`CAMPBOOKS_PAGES__ENABLED`, off unless
     /// asked for). `Default` composes it on, for the catalogues and tests.
     pub pages: campbooks_pages::Deps,
-    /// The MCP server's switch (`CAMPBOOKS_MCP__ENABLED`, on unless turned
-    /// off). It is served only where the in-process issuer runs.
-    pub mcp: campbooks_mcp::McpConfig,
 }
 
 impl Composition {
@@ -198,7 +196,6 @@ impl Composition {
             system,
             assistant,
             pages,
-            mcp: campbooks_mcp::McpConfig::from_env(),
         })
     }
 }
@@ -753,8 +750,8 @@ pub fn router_with(
     compose(state, routes, spec, &bff, identity)
 }
 
-/// The MCP server's router, when the in-process issuer runs and
-/// `CAMPBOOKS_MCP__ENABLED` is not off. Its tokens are verified by the
+/// The MCP server's router, when the in-process issuer runs and serves it
+/// (`CAMPBOOKS_MCP__ENABLED` not off, read by the identity module). Its tokens are verified by the
 /// state's verifier (the one with revocation installed) for the MCP
 /// server's audience, so a suspended account, a revoked consent or a
 /// revoked refresh family stops an agent's token at once too.
@@ -764,7 +761,9 @@ fn mcp_router(
     composition: &Composition,
 ) -> Option<Router> {
     let issuer = composition.identity.issuer.as_ref()?;
-    if !composition.mcp.enabled {
+    // `CAMPBOOKS_MCP__ENABLED=off`: the issuer mints no token for `/mcp`
+    // either, and serves no metadata for it.
+    if !issuer.mcp_served {
         return None;
     }
     let spec = match serde_json::to_value(spec) {

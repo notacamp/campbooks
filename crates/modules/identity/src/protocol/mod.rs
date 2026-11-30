@@ -103,9 +103,10 @@ impl Issuer {
     }
 
     /// Whether `resource` names a resource this issuer mints tokens for (RFC
-    /// 8707): the API's or the MCP server's, compared exactly.
+    /// 8707): the API's, or the MCP server's while it is served, compared
+    /// exactly.
     pub fn accepts_resource(&self, resource: &str) -> bool {
-        resource == self.resource || resource == self.mcp_resource
+        resource == self.resource || (self.mcp_served && resource == self.mcp_resource)
     }
 
     /// Whether a token for `resource` may carry every scope of `scope`

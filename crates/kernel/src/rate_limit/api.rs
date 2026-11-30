@@ -169,6 +169,34 @@ impl ApiLimits {
     }
 }
 
+impl ApiLimits {
+    /// Count one read an MCP agent makes for `principal` outside any
+    /// operation (its `initialize`, `ping` or `tools/list`), in the same
+    /// per-(person, agent) read bucket its tool calls count in: 429
+    /// `rate_limited` with `Retry-After` when it is over.
+    pub fn count_agent_read(&self, principal: &Principal) -> Result<(), Error> {
+        let Some((max, window)) = self.limit(Class::Read) else {
+            return Ok(());
+        };
+        let who = match principal.kind {
+            PrincipalKind::User => format!("user:{}", principal.subject),
+            PrincipalKind::Client => format!("client:{}", principal.subject),
+        };
+        let app = match (principal.kind, &principal.client_id) {
+            (PrincipalKind::User, Some(client)) => client.as_str(),
+            _ => "",
+        };
+        match self.buckets.hit(
+            &(Class::Read.as_str(), &who, Via::Mcp.as_str(), app),
+            max,
+            window,
+        ) {
+            Verdict::Allowed => Ok(()),
+            Verdict::Refused { retry_after, .. } => Err(Error::RateLimited { retry_after }),
+        }
+    }
+}
+
 /// What [`middleware`] needs. Install it with
 /// `router.route_layer(axum::middleware::from_fn_with_state(layer, rate_limit::api::middleware))`.
 #[derive(Debug, Clone)]
@@ -435,5 +463,15 @@ mod tests {
         read(person(other), Via::Mcp).await.unwrap();
         read(person(agent), Via::Assistant).await.unwrap();
         read(person("campbooks-web"), Via::App).await.unwrap();
+        // Its reads outside any operation count in the same bucket.
+        assert!(matches!(
+            state.api_limits.count_agent_read(&person(agent)),
+            Err(Error::RateLimited { .. })
+        ));
+        state.api_limits.count_agent_read(&person(other)).unwrap();
+        assert!(matches!(
+            read(person(other), Via::Mcp).await,
+            Err(Error::RateLimited { .. })
+        ));
     }
 }

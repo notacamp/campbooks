@@ -31,8 +31,15 @@ struct Reply {
 }
 
 async fn mcp() -> Mcp {
+    mcp_limited(campbooks_kernel::config::RateLimitsConfig::default()).await
+}
+
+/// The MCP server, its callers counted with `limits`.
+async fn mcp_limited(limits: campbooks_kernel::config::RateLimitsConfig) -> Mcp {
     let idp = TestIdp::start().await;
-    let state = idp.state(testing::unreachable_pool());
+    let state = idp
+        .state(testing::unreachable_pool())
+        .with_api_limits(campbooks_kernel::rate_limit::api::ApiLimits::new(&limits));
     let deps = McpDeps {
         spec: Arc::new(json!({})),
         verifier: state.auth.for_audience(RESOURCE),
@@ -222,6 +229,11 @@ async fn only_this_instances_origin_and_known_versions_pass() {
             .await;
         assert_eq!(reply.status, StatusCode::OK, "{version}");
     }
+    // 2025-03-26 needs batches, which this server does not take.
+    for unknown in ["2024-11-05", "2025-03-26"] {
+        let reply = with(("mcp-protocol-version", unknown)).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{unknown}");
+    }
     let reply = with(("mcp-protocol-version", "2024-11-05")).await;
     assert_eq!(reply.status, StatusCode::BAD_REQUEST);
     assert_eq!(reply.body["error"]["code"], -32_600);
@@ -287,4 +299,36 @@ async fn only_post_is_served() {
         assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
         assert_eq!(reply.headers[header::ALLOW], "POST", "{method}");
     }
+}
+
+#[tokio::test]
+async fn a_refused_params_answer_names_the_request() {
+    let mcp = mcp().await;
+    let reply = mcp
+        .post(r#"{"jsonrpc":"2.0","id":"r1","method":"tools/call","params":"x"}"#)
+        .await;
+    assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    assert_eq!(reply.body["id"], "r1");
+    assert_eq!(reply.body["error"]["code"], -32_602);
+}
+
+/// `initialize`, `ping`, `tools/list` and notifications count as the
+/// agent's reads: over its limit, 429 with `Retry-After`, as the API answers.
+#[tokio::test]
+async fn an_agent_over_its_read_limit_is_429() {
+    let mcp = mcp_limited(campbooks_kernel::config::RateLimitsConfig {
+        reads: 2,
+        ..campbooks_kernel::config::RateLimitsConfig::default()
+    })
+    .await;
+    let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    assert_eq!(mcp.post(ping).await.status, StatusCode::OK);
+    let listed = mcp
+        .post(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
+        .await;
+    assert_eq!(listed.status, StatusCode::OK);
+    let over = mcp.post(ping).await;
+    assert_eq!(over.status, StatusCode::TOO_MANY_REQUESTS, "{}", over.raw);
+    assert!(over.headers.contains_key(header::RETRY_AFTER));
+    assert_eq!(over.body["code"], "rate_limited");
 }

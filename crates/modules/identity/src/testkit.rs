@@ -649,7 +649,7 @@ impl Kit {
     /// A fresh world whose instance has signup `policy`, where `invited`
     /// addresses have a pending invitation.
     pub async fn with_signup(db: PgPool, policy: SignupPolicy, invited: &[&str]) -> Self {
-        Self::build(db, policy, invited, None, true, None, false).await
+        Self::build(db, policy, invited, None, true, None, false, true).await
     }
 
     /// Like [`with_signup`](Self::with_signup), with the allow-list
@@ -660,13 +660,13 @@ impl Kit {
         invited: &[&str],
         allowed: &str,
     ) -> Self {
-        Self::build(db, policy, invited, None, true, Some(allowed), false).await
+        Self::build(db, policy, invited, None, true, Some(allowed), false, true).await
     }
 
     /// A fresh world whose instance left self-registration off (the
     /// default: no dynamic registration, no metadata documents).
     pub async fn without_self_registration(db: PgPool) -> Self {
-        Self::build(db, SignupPolicy::Open, &[], None, false, None, false).await
+        Self::build(db, SignupPolicy::Open, &[], None, false, None, false, true).await
     }
 
     /// A fresh world whose Google client was registered with the callback
@@ -680,16 +680,27 @@ impl Kit {
             true,
             None,
             false,
+            true,
         )
         .await
+    }
+
+    /// A fresh world whose MCP server is switched off
+    /// (`CAMPBOOKS_MCP__ENABLED=off`).
+    pub async fn without_mcp(db: PgPool) -> Self {
+        Self::build(db, SignupPolicy::Open, &[], None, true, None, false, false).await
     }
 
     /// A fresh world whose server treats an instance app's stored loopback
     /// `http` redirects as production does: not registered.
     pub async fn in_production(db: PgPool) -> Self {
-        Self::build(db, SignupPolicy::Open, &[], None, true, None, true).await
+        Self::build(db, SignupPolicy::Open, &[], None, true, None, true, true).await
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each switch a world differs in, named at its constructor"
+    )]
     async fn build(
         db: PgPool,
         policy: SignupPolicy,
@@ -698,6 +709,7 @@ impl Kit {
         self_registration: bool,
         allowed: Option<&str>,
         production_redirects: bool,
+        mcp: bool,
     ) -> Self {
         let google = TestIdp::start().await;
         let microsoft = TestIdp::start().await;
@@ -715,7 +727,8 @@ impl Kit {
                 "oauth": {
                     "dynamic_registration": self_registration,
                     "client_metadata_documents": self_registration,
-                }
+                },
+                "mcp": { "enabled": mcp },
             }))),
             &config,
             Some(SecretKey::from_bytes([9; 32])),

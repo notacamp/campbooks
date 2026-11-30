@@ -30,8 +30,15 @@ a migration, scopes, a client module and an OpenSpec change for a module
 with a schema and a screen, none of which this one has.
 
 The server builds it in `router_with`, after `operations::compose`, when the
-in-process issuer runs and `CAMPBOOKS_MCP__ENABLED` is not off (default on;
-read tolerantly, never stopping the server):
+in-process issuer runs and serves it. The switch, `CAMPBOOKS_MCP__ENABLED`
+(default on; off only when it plainly says `off`, `false`, `0` or `no`; read
+tolerantly, never stopping the server), is read once, by the identity module
+(`Issuer::mcp_served`), because the issuer must honour it too: switched off,
+`resource=<origin>/mcp` is `invalid_target` at `/oauth2/authorize` and
+`/oauth2/token`, redeeming a code or refreshing a token granted for it
+before is `invalid_target` whether or not the request names it, and
+`/.well-known/oauth-protected-resource/mcp` is 404. Nothing then mints a
+token for a server that is not there. The server reads the same flag:
 
 - `spec`: the composed OpenAPI document as JSON;
 - `verifier`: `state.auth.for_audience(issuer.mcp_resource)`, derived from the
@@ -54,18 +61,30 @@ fits).
 Hand-rolled, no SDK. `POST /mcp` carries one JSON-RPC 2.0 message, answered
 as `application/json`; there is no `Mcp-Session-Id` and no SSE. In order:
 
-1. An `Origin` header other than the instance's origin: 403 (the
-   specification's DNS-rebinding rule). No `Origin` (native clients): allowed.
-2. An `MCP-Protocol-Version` header not among `2025-11-25`, `2025-06-18`,
-   `2025-03-26`: 400.
+1. An `Origin` header that is not the instance's origin: 403 (the
+   specification's DNS-rebinding rule). Compared by scheme, host (case
+   aside) and port (a default port spelt or not); one that does not parse,
+   `null` included, is another. No `Origin` (native clients): allowed.
+2. An `MCP-Protocol-Version` header not among `2025-11-25`, `2025-06-18`:
+   400. (`2025-03-26` is left out: it requires batches.)
 3. The bearer token, on every POST including `initialize`, verified for
    `<origin>/mcp` (an `/api` token is 401): 401 with
    `WWW-Authenticate: Bearer resource_metadata="<metadata url>"`.
 4. The caller must act in one workspace: a person's token bound by a consent,
    or a workspace's own client. Otherwise 403.
-5. A body over 1 MiB: 413. Not JSON: 400 `-32700`. A batch or not a request:
-   400 `-32600`. A notification or a client's response: 202, no body.
-6. `GET`, `DELETE` and the other methods: 405 `Allow: POST`.
+5. A body over 1 MiB: 413; one that cannot be read: 400. Not JSON: 400
+   `-32700`. A batch or not a request: 400 `-32600`; params that are not an
+   object: 400 `-32602`, naming the request's id. A notification or a
+   client's response: 202, no body.
+6. Every message but a tool call counts as one of the agent's reads, in the
+   same per-(person, agent) read bucket its tool calls count in
+   (`ApiLimits::count_agent_read`): over it, 429 `rate_limited` with
+   `Retry-After`, as the API answers. A tool call counts where its operation
+   does.
+7. `GET`, `DELETE` and the other methods: 405 `Allow: POST`.
+
+Every answer carries `Cache-Control: no-store` (the server's `no_store`
+layer lists `/mcp`): it holds people's data.
 
 Methods: `initialize` (echoes the client's version when spoken, else the
 newest; `capabilities.tools.listChanged: false`; `serverInfo`; short
@@ -79,8 +98,12 @@ the bound workspace, with a fresh random idempotency key for a change
 tool whose scope the token lacks, is `-32602`. An argument the tool does not
 take (a `workspace_id` among them) is a tool error. A success answers the
 body as JSON text, as `structuredContent` when it is an object, and for a
-change `_meta["campbooks/undo"]` with a second text naming the undo tool. A
-problem answers `isError: true` with its title, detail, code and status,
+change `_meta["campbooks/undo"]` with a second text naming the undo tool:
+"Undo: call `x` (its input schema says what it needs; ids come from this
+result)", true for every pair (some undos take a revision or an undo token,
+not the same ids). A read whose 2xx body is empty or unreadable is a tool
+error, not "Done.". Each call of a change gets its own key, so two identical
+calls make two changes. A problem answers `isError: true` with its title, detail, code and status,
 nothing internal; a 404 stays a 404, so another workspace's records do not
 exist for the agent. A result over 256 KiB asks the agent to narrow the
 query. One log line per call: tool, agent (its client id when Campbooks
@@ -100,9 +123,13 @@ invocable operations) joined with the document for schemas:
   (required), the query parameters (required as declared) and the JSON body's
   properties (required as the body says), `additionalProperties: false`, with
   every component it refers to copied into `$defs` (cycle-safe) and its
-  references rewritten to `#/$defs/…`;
-- `annotations`: `readOnlyHint` = not mutating, `destructiveHint` false,
-  `idempotentHint` = not mutating, `openWorldHint` false.
+  references rewritten to `#/$defs/…`, and OpenAPI's `example` keyword left
+  out (JSON Schema's is `examples`; a property named `example` stays);
+- `annotations`: `readOnlyHint` = not mutating, `destructiveHint` = a change
+  that is an HTTP DELETE or whose verb deletes, trashes, removes or discards
+  (`conversations.delete_draft`, `trash`, `remove_rule`, `remove_label`,
+  `schedule.delete_event`), `idempotentHint` = not mutating,
+  `openWorldHint` false.
 
 An operation that cannot be a tool (a body that is not a JSON object, two
 inputs of one name, a header parameter, a missing component) is left out and
@@ -163,8 +190,8 @@ handler).
   expires (as for the API, unchanged here).
 - In a task's history, a change an agent made reads as Scout's (see
   `mcp-tool-catalogue`).
-- Tool calls are counted by the per-caller limits; `initialize`, `ping` and
-  `tools/list` are not (they read nothing of the person's).
+- `initialize`, `ping` and `tools/list` count as reads only in this
+  process's memory, like the API's reads and writes.
 
 ## The tools
 

@@ -16,11 +16,19 @@
 - [x] 3.2 Server e2e: register, allow for `/mcp`, initialize, list, call, undo, scopes, 404 elsewhere, 401 across resources, Origin, 405, revoked consent
 - [x] 3.3 Server: no issuer or switched off, no `/mcp`
 
-## 4. Last
+## 4. Security review of #744
 
-- [x] 4.1 OpenAPI regenerated
-- [x] 4.2 Client types regenerated (unchanged: `x-campbooks` is not in them)
-- [x] 4.3 Tracking plan unchanged (no operation, job or event added)
-- [x] 4.4 Docs: architecture, deploy
-- [x] 4.5 Changelog entry file (`changelog/unreleased/`)
-- [x] 4.6 Gates green
+- [x] 4.1 `/mcp` in the server's no-store paths
+- [x] 4.2 Messages other than tool calls count as the agent's reads (429 `Retry-After`)
+- [x] 4.3 An undo hint true for every pair
+- [x] 4.4 `CAMPBOOKS_MCP__ENABLED=off` reaches the issuer: no `/mcp` tokens (authorize, token, refresh), no MCP metadata
+- [x] 4.5 Nits: no 2025-03-26, ids in params errors, 400 for unreadable bodies, normalised Origin, `destructiveHint`, empty reads are errors, no `example` keywords, tests for fresh keys and the 256 KiB cap
+
+## 5. Last
+
+- [x] 5.1 OpenAPI regenerated
+- [x] 5.2 Client types regenerated (unchanged: `x-campbooks` is not in them)
+- [x] 5.3 Tracking plan unchanged (no operation, job or event added)
+- [x] 5.4 Docs: architecture, deploy
+- [x] 5.5 Changelog entry file (`changelog/unreleased/`)
+- [x] 5.6 Gates green

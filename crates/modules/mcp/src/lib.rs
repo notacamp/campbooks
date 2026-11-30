@@ -31,12 +31,10 @@ use axum::{Router, routing::post};
 use campbooks_kernel::{AppState, auth::TokenVerifier};
 use serde_json::Value;
 
-mod config;
 mod jsonrpc;
 pub mod tools;
 mod transport;
 
-pub use config::McpConfig;
 pub use tools::{Tool, Tools, tool_name};
 
 /// The module's name.
@@ -46,7 +44,9 @@ pub const NAME: &str = "mcp";
 pub const PATH: &str = "/mcp";
 
 /// The protocol versions this server speaks, newest first.
-pub const PROTOCOL_VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+/// (2025-03-26 is not among them: it requires batches, which this server
+/// does not take.)
+pub const PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2025-06-18"];
 
 /// What the router is built with.
 #[derive(Debug, Clone)]

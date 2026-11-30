@@ -5,7 +5,12 @@ Where the in-process issuer serves the instance, the server SHALL serve the
 MCP server at `<origin>/mcp`, the resource the issuer mints MCP tokens for,
 unless `CAMPBOOKS_MCP__ENABLED` is `off`, `false`, `0` or `no` (default on; any
 other value means on and never stops the server). Without the in-process
-issuer, or switched off, `/mcp` SHALL not be served.
+issuer, or switched off, `/mcp` SHALL not be served. Switched off, the
+issuer SHALL mint nothing for `<origin>/mcp`: `resource=<origin>/mcp` SHALL be
+`invalid_target` at `/oauth2/authorize` and `/oauth2/token`, and so SHALL be
+redeeming a code or refreshing a token granted for it before, whether or not
+the request names the resource; and
+`/.well-known/oauth-protected-resource/mcp` SHALL be 404.
 
 #### Scenario: No in-process issuer
 - **WHEN** the instance signs people in with an outside identity provider and a client POSTs to `/mcp`
@@ -15,16 +20,27 @@ issuer, or switched off, `/mcp` SHALL not be served.
 - **WHEN** `CAMPBOOKS_MCP__ENABLED=off` and a client POSTs to `/mcp`
 - **THEN** the answer is 404
 
+#### Scenario: Switched off after tokens were granted
+- **WHEN** the MCP server is switched off and an agent refreshes a token it got for `<origin>/mcp`, redeems a code for it, or asks anew
+- **THEN** each answer is `invalid_target`, the MCP metadata is 404, and the API's is unchanged
+
 ### Requirement: Streamable HTTP, stateless and JSON only
 `POST /mcp` SHALL carry one JSON-RPC 2.0 message and SHALL answer a request
 with `Content-Type: application/json`, never an event stream, and no
-`Mcp-Session-Id`. A batch SHALL be refused with `-32600`, a body that is not
-JSON with `-32700` (both 400), a body over 1 MiB with 413. A notification or
-a client's response SHALL be answered 202 with no body. `GET`, `DELETE` and
-every other method SHALL be 405 with `Allow: POST`. A request with an
-`Origin` header other than the instance's public origin SHALL be 403; one
-without `Origin` SHALL be allowed. An `MCP-Protocol-Version` header naming a
-version other than `2025-11-25`, `2025-06-18` or `2025-03-26` SHALL be 400.
+`Mcp-Session-Id`, and every answer SHALL carry `Cache-Control: no-store`. A
+batch SHALL be refused with `-32600`, a body that is not JSON with `-32700`
+(both 400), params that are not an object with `-32602` naming the
+request's id, a body over 1 MiB with 413, a body that cannot be read with
+400. A notification or a client's response SHALL be answered 202 with no
+body. `GET`, `DELETE` and every other method SHALL be 405 with
+`Allow: POST`. A request with an `Origin` header that is not the instance's
+public origin (by scheme, host in any case and port, a default port spelt
+or not; one that does not parse, `null` included, is another) SHALL be 403;
+one without `Origin` SHALL be allowed. An `MCP-Protocol-Version` header
+naming a version other than `2025-11-25` or `2025-06-18` SHALL be 400
+(`2025-03-26` requires batches). Every message but a tool call SHALL count
+as one of the agent's reads, in the per-(person, agent) read budget its tool
+calls count in: over it, 429 `rate_limited` with `Retry-After`.
 
 #### Scenario: A page on another site
 - **WHEN** a browser page on `https://evil.example.com` POSTs to `/mcp` with a valid token
@@ -33,6 +49,10 @@ version other than `2025-11-25`, `2025-06-18` or `2025-03-26` SHALL be 400.
 #### Scenario: A batch
 - **WHEN** an agent POSTs a JSON array of two requests
 - **THEN** the answer is 400 with JSON-RPC error `-32600`
+
+#### Scenario: A chatty agent
+- **WHEN** an agent sends more `ping` and `tools/list` requests than its read limit allows
+- **THEN** the next is 429 `rate_limited` with `Retry-After`
 
 #### Scenario: The agent opens a stream
 - **WHEN** an agent sends `GET /mcp`
@@ -73,12 +93,14 @@ operation with `x-campbooks.mcp: true`, named by its `operationId` with `.`
 as `_` (at most 64 of `a-z`, `A-Z`, `0-9`, `_`, `-`, unique), titled by its
 summary, described by its summary and description and whether it reads only
 or changes data (and with which tool to undo it), with annotations
-`readOnlyHint` and `idempotentHint` true only for reads, `destructiveHint` and
-`openWorldHint` false. Its input schema SHALL be one JSON object, with
+`readOnlyHint` and `idempotentHint` true only for reads, `destructiveHint` true
+for a change that is an HTTP DELETE or whose verb deletes, trashes, removes or
+discards, and `openWorldHint` false. Its input schema SHALL be one JSON object, with
 `additionalProperties: false`, of the operation's path parameters but the
 workspace (required), its query parameters (required as declared) and its
 JSON body's properties (required as the body declares), every referenced
-component copied into `$defs`. A token SHALL see and call only the tools
+component copied into `$defs`, OpenAPI's `example` keyword left out. A
+token SHALL see and call only the tools
 whose scopes it holds, and never a tool requiring a scope outside the MCP
 scopes (the kernel's allowlist: `identity:*`, `workspaces:write`,
 `admin:access`, `connectors:write` and any later scope are outside it) or
@@ -102,7 +124,10 @@ unknown tool, or one whose scope the token lacks, SHALL be `-32602`. An
 argument the tool does not take SHALL be a tool error. A success SHALL
 answer the body as JSON text, as `structuredContent` when it is an object,
 and for a change `_meta["campbooks/undo"]` naming the undo tool and a text
-saying to call it. A problem SHALL answer `isError: true` with its title,
+saying to call it, its input schema saying what it needs, the ids coming
+from the result. A read answering no data (an empty or unreadable body)
+SHALL be a tool error. Two identical calls of a change SHALL make two
+changes (each call has its own idempotency key). A problem SHALL answer `isError: true` with its title,
 detail, code and status and nothing internal; a 404 SHALL stay a 404. A
 result over 256 KiB SHALL be a tool error asking to narrow the query. Each
 call SHALL write one log line with the tool, the agent, the workspace, the

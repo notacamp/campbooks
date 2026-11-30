@@ -264,6 +264,10 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
         )
         .await;
     assert_eq!(notified.status, StatusCode::ACCEPTED);
+    let pinged = agent
+        .post(&[], &json!({ "jsonrpc": "2.0", "id": 0, "method": "ping" }))
+        .await;
+    assert_eq!(pinged.headers[header::CACHE_CONTROL], "no-store");
     step("initialize -> protocol 2025-06-18, server campbooks; notifications/initialized -> 202");
 
     let listed = agent.rpc("tools/list", json!({})).await;
@@ -315,6 +319,15 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
             .as_str()
             .unwrap()
             .contains("tasks_not_needed")
+    );
+    // The same call again is another task: each call has a fresh key.
+    let again = agent
+        .call("tasks_create", json!({ "title": "Renew the domain" }))
+        .await;
+    assert_eq!(again["isError"], false, "{again}");
+    assert_ne!(
+        again["structuredContent"]["id"], created["structuredContent"]["id"],
+        "two calls, two tasks"
     );
     let task = &created["structuredContent"];
     let task_id = task["id"].as_str().unwrap().to_owned();
@@ -542,7 +555,13 @@ async fn without_the_in_process_issuer_there_is_no_mcp_server() {
 #[sqlx::test(migrations = "../../migrations")]
 async fn switched_off_there_is_no_mcp_server(db: PgPool) {
     let (browser, _, _) = world_with(db, |composition| {
-        composition.mcp = campbooks_mcp::McpConfig { enabled: false };
+        let issuer = composition
+            .identity
+            .issuer
+            .as_mut()
+            .and_then(Arc::get_mut)
+            .unwrap();
+        issuer.mcp_served = false;
     })
     .await;
     let off = browser
@@ -554,4 +573,14 @@ async fn switched_off_there_is_no_mcp_server(db: PgPool) {
         )
         .await;
     assert_eq!(off.status, StatusCode::NOT_FOUND, "{}", off.body);
+    // Nor any metadata, nor a token for it.
+    let metadata = browser
+        .raw(
+            Method::GET,
+            "/.well-known/oauth-protected-resource/mcp",
+            &[],
+            None,
+        )
+        .await;
+    assert_eq!(metadata.status, StatusCode::NOT_FOUND, "{}", metadata.body);
 }

@@ -4,7 +4,9 @@
 //! a foreign `Origin` is 403 (DNS rebinding), an unsupported
 //! `MCP-Protocol-Version` 400, a missing or bad token 401 (with the MCP
 //! server's `resource_metadata`), a token bound to no workspace 403, a body
-//! over 1 MiB 413. A notification or a response is 202 with no body; a
+//! over 1 MiB 413 (one that cannot be read 400), more than the agent's read
+//! limit 429 (tool calls count as their operations do). A notification or a
+//! response is 202 with no body; a
 //! request gets its answer as `application/json`. There is no session and
 //! no event stream: `GET` and `DELETE` are 405.
 
@@ -15,7 +17,6 @@ use std::{
 
 use axum::{
     Json,
-    body::to_bytes,
     extract::{Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
@@ -27,6 +28,7 @@ use campbooks_kernel::{
     operations::{self, Caller, Invocation, InvokeError},
     tracking::minted_client_id,
 };
+use http_body_util::{BodyExt as _, LengthLimitError, Limited};
 use serde_json::{Value, json};
 
 use crate::{
@@ -57,7 +59,7 @@ pub(crate) struct Server {
 pub(crate) async fn post(State(server): State<Arc<Server>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     if let Some(origin) = parts.headers.get(header::ORIGIN)
-        && origin.as_bytes() != server.origin.as_bytes()
+        && !same_origin(origin, &server.origin)
     {
         return Error::Forbidden.into_response();
     }
@@ -88,18 +90,34 @@ pub(crate) async fn post(State(server): State<Arc<Server>>, request: Request) ->
         // allowed in one workspace.
         return Error::Forbidden.into_response();
     };
-    let Ok(bytes) = to_bytes(body, MAX_BODY).await else {
-        return Error::PayloadTooLarge(campbooks_kernel::i18n::MESSAGES.reason("body_too_large"))
+    let bytes = match Limited::new(body, MAX_BODY).collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(error) if error.is::<LengthLimitError>() => {
+            return Error::PayloadTooLarge(
+                campbooks_kernel::i18n::MESSAGES.reason("body_too_large"),
+            )
             .into_response();
+        }
+        Err(_) => {
+            return Error::BadRequest(campbooks_kernel::i18n::MESSAGES.reason("body_unreadable"))
+                .into_response();
+        }
     };
-    match jsonrpc::parse(&bytes) {
-        Err(error) => (
-            StatusCode::BAD_REQUEST,
-            Json(jsonrpc::failure(&Value::Null, &error)),
-        )
-            .into_response(),
-        Ok(Message::Notification | Message::Response) => StatusCode::ACCEPTED.into_response(),
-        Ok(Message::Request { id, method, params }) => {
+    let message = match jsonrpc::parse(&bytes) {
+        Ok(message) => message,
+        Err((id, error)) => {
+            return (StatusCode::BAD_REQUEST, Json(jsonrpc::failure(&id, &error))).into_response();
+        }
+    };
+    // A tool call counts where its operation does (the agent's bucket for
+    // that operation's class); everything else counts as one of its reads.
+    let tool_call = matches!(&message, Message::Request { method, .. } if method == "tools/call");
+    if !tool_call && let Err(error) = server.state.api_limits.count_agent_read(&principal) {
+        return error.into_response();
+    }
+    match message {
+        Message::Notification | Message::Response => StatusCode::ACCEPTED.into_response(),
+        Message::Request { id, method, params } => {
             let call = Call {
                 server: &server,
                 principal: &principal,
@@ -109,6 +127,26 @@ pub(crate) async fn post(State(server): State<Arc<Server>>, request: Request) ->
             Json(jsonrpc::reply(&id, outcome)).into_response()
         }
     }
+}
+
+/// Whether the `Origin` header names this instance's origin: the same
+/// scheme, host (case aside) and port (a scheme's default port spelt or
+/// not). Anything that does not parse (`null` among them) is another.
+fn same_origin(header: &HeaderValue, ours: &str) -> bool {
+    let (Some(theirs), Ok(ours)) = (
+        header
+            .to_str()
+            .ok()
+            .and_then(|text| url::Url::parse(text.trim()).ok()),
+        url::Url::parse(ours),
+    ) else {
+        return false;
+    };
+    let host = |url: &url::Url| url.host_str().map(str::to_ascii_lowercase);
+    theirs.scheme() == ours.scheme()
+        && host(&theirs).is_some()
+        && host(&theirs) == host(&ours)
+        && theirs.port_or_known_default() == ours.port_or_known_default()
 }
 
 /// `GET` and `DELETE /mcp`, and any other method: 405, `Allow: POST`.
@@ -313,6 +351,10 @@ const INSTRUCTIONS: &str = "Campbooks is an email client that sorts mail, tasks,
 /// A successful call: the answer as JSON text (and as structured content
 /// when it is an object), and for a change the tool that takes it back.
 fn success(tool: &Tool, body: Value) -> Value {
+    // A read answers data: none (an empty or unreadable body) is no answer.
+    if body.is_null() && !tool.mutates {
+        return error_result("The operation answered no data.");
+    }
     let text = if body.is_null() {
         "Done.".to_owned()
     } else {
@@ -328,7 +370,10 @@ fn success(tool: &Tool, body: Value) -> Value {
     {
         content.push(json!({
             "type": "text",
-            "text": format!("Undo: call `{undo}` with the same ids."),
+            "text": format!(
+                "Undo: call `{undo}` (its input schema says what it needs; ids come from this \
+                 result)."
+            ),
         }));
         result["_meta"] = json!({ "campbooks/undo": undo });
     }
@@ -400,6 +445,96 @@ mod tests {
                 .unwrap()
                 .contains("never send")
         );
+    }
+
+    fn tool(mutates: bool) -> Tool {
+        Tool {
+            name: "tasks_list".to_owned(),
+            operation: "tasks.list".to_owned(),
+            mutates,
+            undo: mutates.then(|| "tasks_not_needed".to_owned()),
+            scopes: vec!["tasks:read".to_owned()],
+            arguments: std::collections::BTreeSet::new(),
+            definition: json!({}),
+        }
+    }
+
+    #[test]
+    fn a_result_is_its_json_and_a_change_names_its_undo() {
+        let read = success(&tool(false), json!({"tasks": []}));
+        assert_eq!(read["isError"], false);
+        assert_eq!(read["structuredContent"], json!({"tasks": []}));
+        assert!(read.get("_meta").is_none());
+        let change = success(&tool(true), json!({"id": "t"}));
+        assert_eq!(change["_meta"]["campbooks/undo"], "tasks_not_needed");
+        assert!(
+            change["content"][1]["text"]
+                .as_str()
+                .unwrap()
+                .contains("its input schema says what it needs")
+        );
+        // A change answering nothing is done; a read answering nothing is no
+        // answer.
+        assert_eq!(
+            success(&tool(true), Value::Null)["content"][0]["text"],
+            "Done."
+        );
+        let empty = success(&tool(false), Value::Null);
+        assert_eq!(empty["isError"], true, "{empty}");
+    }
+
+    #[test]
+    fn a_result_over_256_kib_asks_to_narrow_the_query() {
+        let big = json!({"text": "a".repeat(MAX_RESULT)});
+        let refused = success(&tool(false), big);
+        assert_eq!(refused["isError"], true);
+        assert!(
+            refused["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("narrow the query")
+        );
+        assert!(refused.get("structuredContent").is_none());
+        let fits = success(&tool(false), json!({"text": "a".repeat(MAX_RESULT - 100)}));
+        assert_eq!(fits["isError"], false);
+    }
+
+    #[test]
+    fn an_origin_is_ours_by_scheme_host_and_port() {
+        let ours = "https://app.example.com";
+        for same in [
+            "https://app.example.com",
+            "https://APP.Example.com",
+            "https://app.example.com:443",
+            " https://app.example.com ",
+        ] {
+            assert!(
+                same_origin(&HeaderValue::from_str(same.trim()).unwrap(), ours),
+                "{same}"
+            );
+        }
+        for other in [
+            "http://app.example.com",
+            "https://app.example.com:8443",
+            "https://evil.example.com",
+            "https://app.example.com.evil.example",
+            "null",
+            "",
+            "app.example.com",
+        ] {
+            assert!(
+                !same_origin(&HeaderValue::from_static(other), ours),
+                "{other}"
+            );
+        }
+        assert!(same_origin(
+            &HeaderValue::from_static("http://localhost:8080"),
+            "http://localhost:8080"
+        ));
+        assert!(!same_origin(
+            &HeaderValue::from_static("http://localhost:8081"),
+            "http://localhost:8080"
+        ));
     }
 
     #[test]
