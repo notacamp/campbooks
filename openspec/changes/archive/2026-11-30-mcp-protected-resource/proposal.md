@@ -27,6 +27,9 @@ Tracking: https://github.com/notacamp/campbooks-cloud/issues/426
   `invalid_target`, and spends or rotates nothing.
 - `client_credentials` mints for the resource the form names (either one),
   the API's when it names none.
+- A token for the MCP server carries only scopes a third party may hold,
+  even for Campbooks' own apps: `identity:*`, `workspaces:write`,
+  `workspaces:admin` and `admin:access` are `invalid_scope` there.
 - New public operation `GET /.well-known/oauth-protected-resource/mcp`
   (`identity.protected_resource_metadata_mcp`): the MCP server's RFC 9728
   metadata. The root document stays the API's.
@@ -50,7 +53,8 @@ Tracking: https://github.com/notacamp/campbooks-cloud/issues/426
   kernel's `auth` (the verifier). No new module, no cross-module dependency,
   no migration (the grant's `resource` column exists already).
 - OpenAPI: one new public read operation; client types regenerated.
-- Tracking plan: a Coverage row recording that the new read tracks nothing.
+- Tracking plan: a Coverage row recording that the new read tracks nothing;
+  `identity.tokens_issued` gains an optional `resource` (`api` / `mcp`).
 
 ## Non-goals
 

@@ -5,13 +5,17 @@ The issuer SHALL mint tokens for two resources: the API's, `<public
 origin>/api`, and the MCP server's, `<public origin>/mcp`. A `resource` at
 `/oauth2/authorize` or `/oauth2/token` SHALL equal one of them exactly (no
 normalisation, no trailing slash, no other origin), or be refused with
-`invalid_target`; a request that names none SHALL be for the API. A code
-SHALL be for the resource it was authorized for, and its refresh tokens for
-the same one: naming the other resource when redeeming the code or refreshing
-SHALL be refused with `invalid_target` and SHALL spend or rotate nothing.
-`client_credentials` SHALL mint for the resource the request names, or the
-API's. Every access token's `aud` SHALL be its one resource, and a token for
-one resource SHALL be refused by the other. The issuer SHALL serve RFC 9728
+`invalid_target`. An authorization or `client_credentials` request that
+names none SHALL be for the API; a code or refresh exchange that names none
+SHALL keep its grant's resource. A code SHALL be for the resource it was
+authorized for, and its refresh tokens for the same one: naming the other
+resource when redeeming the code or refreshing SHALL be refused with
+`invalid_target` and SHALL spend or rotate nothing. `client_credentials`
+SHALL mint for the resource the request names, or the API's. A token for the
+MCP server SHALL carry only scopes a third party may hold (and the OIDC
+scopes), whoever the client is: asking for another SHALL be refused with
+`invalid_scope`. Every access token's `aud` SHALL be its one resource, and a
+token for one resource SHALL be refused by the other. The issuer SHALL serve RFC 9728
 metadata for the API at `/.well-known/oauth-protected-resource/api` and
 `/.well-known/oauth-protected-resource`, and for the MCP server at
 `/.well-known/oauth-protected-resource/mcp` (`resource`,
@@ -43,6 +47,10 @@ metadata for the API at `/.well-known/oauth-protected-resource/api` and
 #### Scenario: Another origin's MCP server
 - **WHEN** a client asks for a token for `https://other.example.com/mcp`, or for `<origin>/mcp/`
 - **THEN** the answer is `invalid_target`
+
+#### Scenario: An MCP token never carries identity or admin scopes
+- **WHEN** Campbooks' own app (or any client) asks for `resource=<origin>/mcp` with an `identity:*` scope, `workspaces:write`, `workspaces:admin` or `admin:access`
+- **THEN** the answer is `invalid_scope`, and the same request with only scopes a third party may hold is allowed
 
 #### Scenario: A workspace's client for the MCP server
 - **WHEN** a workspace's confidential client asks with `client_credentials` and `resource=<origin>/mcp`

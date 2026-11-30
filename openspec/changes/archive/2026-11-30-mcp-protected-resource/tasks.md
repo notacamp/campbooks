@@ -3,6 +3,8 @@
 - [x] 1.1 `MCP_RESOURCE_PATH`, `Issuer::mcp_resource`, `Issuer::accepts_resource` (exact match)
 - [x] 1.2 `/oauth2/authorize` accepts either resource; the API stays the default
 - [x] 1.3 `/oauth2/token`: either resource; a code or refresh token stays for its resource (`invalid_target`, rolled back); `client_credentials` for the named resource
+- [x] 1.4 An MCP token carries only scopes a third party may hold (`invalid_scope` at authorize and `client_credentials`)
+- [x] 1.5 `identity.tokens_issued` names the resource (`api` / `mcp`)
 
 ## 2. Discovery
 
