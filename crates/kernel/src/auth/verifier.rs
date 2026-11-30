@@ -46,7 +46,9 @@ pub(super) struct Inner {
     pub(super) issuer: String,
     audience: String,
     leeway_seconds: u64,
-    keys: Jwks,
+    /// Shared by the copies [`for_audience`](TokenVerifier::for_audience)
+    /// makes: one signing-key cache per issuer.
+    keys: Arc<Jwks>,
     /// Access tokens must say `typ: at+jwt` (the in-process issuer).
     strict_type: bool,
 }
@@ -81,7 +83,7 @@ impl TokenVerifier {
                 issuer: issuer.to_owned(),
                 audience: config.audience.trim().to_owned(),
                 leeway_seconds: config.leeway_seconds,
-                keys: Jwks::new(issuer, config.jwks_url(), clock),
+                keys: Arc::new(Jwks::new(issuer, config.jwks_url(), clock)),
                 strict_type: false,
             })
         });
@@ -111,7 +113,7 @@ impl TokenVerifier {
                 issuer: issuer.to_owned(),
                 audience: config.audience.trim().to_owned(),
                 leeway_seconds: config.leeway_seconds,
-                keys: Jwks::local(issuer, keys, clock),
+                keys: Arc::new(Jwks::local(issuer, keys, clock)),
                 strict_type: true,
             })),
             revocation: None,
@@ -131,6 +133,29 @@ impl TokenVerifier {
             port: revocation,
         });
         self
+    }
+
+    /// The same verifier for tokens whose `aud` is `audience` instead: the
+    /// same issuer, signing keys (and their cache), header `typ` rule,
+    /// leeway and revocation, and tokens for this verifier's audience are
+    /// refused by the copy (as the copy's are by this one). For a second
+    /// resource of the same issuer, such as its MCP server (RFC 8707: a
+    /// token is accepted only by the resource it was issued for). An
+    /// unconfigured verifier stays unconfigured.
+    #[must_use]
+    pub fn for_audience(&self, audience: impl Into<String>) -> Self {
+        Self {
+            inner: self.inner.as_ref().map(|inner| {
+                Arc::new(Inner {
+                    issuer: inner.issuer.clone(),
+                    audience: audience.into().trim().to_owned(),
+                    leeway_seconds: inner.leeway_seconds,
+                    keys: Arc::clone(&inner.keys),
+                    strict_type: inner.strict_type,
+                })
+            }),
+            revocation: self.revocation.clone(),
+        }
     }
 
     /// Whether the token `principal` was verified from still stands: asked
