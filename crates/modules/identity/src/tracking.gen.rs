@@ -640,6 +640,9 @@ pub struct TokensIssued {
     pub client_kind: ClientKind,
     /// Whether a refresh token came with it (offline access).
     pub refresh_token_issued: bool,
+    /// Which resource the tokens are for (absent on events from before the MCP server's resource).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource: Option<TokenResource>,
     /// How many scopes were granted (never their names).
     pub scope_count: i64,
     /// The issuer session the code was issued in.
@@ -942,6 +945,17 @@ pub enum SignInMethod {
     /// A provider round trip (Google, Microsoft, Zoho).
     #[serde(rename = "provider")]
     Provider,
+}
+
+/// The values of `identity.token_resource`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub enum TokenResource {
+    /// The API (<origin>/api).
+    #[serde(rename = "api")]
+    Api,
+    /// The MCP server (<origin>/mcp).
+    #[serde(rename = "mcp")]
+    Mcp,
 }
 
 /// The values of `identity.way_in_removal`.

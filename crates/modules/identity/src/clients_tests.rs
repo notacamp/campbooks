@@ -1254,6 +1254,163 @@ async fn resource_indicators_name_the_api_or_the_mcp_server_only(db: PgPool) {
     assert_eq!(claims["aud"], RESOURCE);
 }
 
+/// The scopes an MCP token may carry, as the web client asks for them.
+const MCP_SCOPES: &str = "openid offline_access conversations:read";
+
+/// A code for the web client for the MCP server; the code and its
+/// verifier.
+async fn web_mcp_code(kit: &Kit) -> (String, String) {
+    let (url, verifier) =
+        Kit::authorize_url(WEB_CLIENT_ID, &format!("{ORIGIN}/bff/callback"), MCP_SCOPES);
+    let authorized = kit
+        .get(&format!(
+            "{url}&resource=http%3A%2F%2Flocalhost%3A8080%2Fmcp"
+        ))
+        .await;
+    let code = authorized.location_query()["code"].clone();
+    (code, verifier)
+}
+
+/// Redeem `code` as the web client, naming `resource` when given.
+async fn web_redeem(kit: &Kit, code: &str, verifier: &str, resource: Option<&str>) -> Response {
+    let redirect = format!("{ORIGIN}/bff/callback");
+    let mut pairs = vec![
+        ("grant_type", "authorization_code"),
+        ("code", code),
+        ("redirect_uri", redirect.as_str()),
+        ("code_verifier", verifier),
+    ];
+    pairs.extend(resource.map(|r| ("resource", r)));
+    web_token(kit, &pairs).await
+}
+
+/// Refresh `token` as the web client, naming `resource` when given.
+async fn web_refresh(kit: &Kit, token: &str, resource: Option<&str>) -> Response {
+    let mut pairs = vec![("grant_type", "refresh_token"), ("refresh_token", token)];
+    pairs.extend(resource.map(|r| ("resource", r)));
+    web_token(kit, &pairs).await
+}
+
+fn refresh_of(response: &Response) -> String {
+    response.json["refresh_token"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn aud_of(response: &Response) -> serde_json::Value {
+    Kit::decode(response.json["access_token"].as_str().unwrap_or_default()).1["aud"].clone()
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn an_mcp_token_never_carries_identity_or_admin_scopes(db: PgPool) {
+    let kit = Kit::new(db).await;
+    kit.sign_up().await;
+    let mcp = "&resource=http%3A%2F%2Flocalhost%3A8080%2Fmcp";
+    // Campbooks' own apps may hold these for the API, never for the MCP
+    // server.
+    for (client, redirect) in [
+        (NATIVE_CLIENT_ID, LOOPBACK.to_owned()),
+        (WEB_CLIENT_ID, format!("{ORIGIN}/bff/callback")),
+    ] {
+        for scope in [
+            "openid identity:read",
+            "openid offline_access identity:write",
+            "openid workspaces:write",
+            "openid conversations:read workspaces:admin",
+            "openid admin:access",
+        ] {
+            let (url, _) = Kit::authorize_url(client, &redirect, scope);
+            let refused = kit.get(&format!("{url}{mcp}")).await;
+            assert_eq!(
+                refused.location_query()["error"],
+                "invalid_scope",
+                "{client} {scope}"
+            );
+        }
+    }
+    // The same app, for the API: allowed as before.
+    let (url, _) = Kit::authorize_url(NATIVE_CLIENT_ID, LOOPBACK, "openid identity:read");
+    to_consent(&kit, &url).await;
+    // For the MCP server, with what a third party may hold: allowed.
+    let (url, verifier) = Kit::authorize_url(NATIVE_CLIENT_ID, LOOPBACK, MCP_SCOPES);
+    let id = to_consent(&kit, &format!("{url}{mcp}")).await;
+    let code = allow(&kit, &id, None).await;
+    let tokens = redeem_public(&kit, NATIVE_CLIENT_ID, &code, LOOPBACK, &verifier).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{tokens:?}");
+    assert_eq!(aud_of(&tokens), MCP_RESOURCE);
+    assert_eq!(tokens.json["scope"], MCP_SCOPES);
+    let issued = tracked(&kit, "identity.tokens_issued").await;
+    assert_eq!(
+        issued.last().map(|e| e.body["resource"].clone()),
+        Some(serde_json::json!("mcp"))
+    );
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn reuse_is_detected_whatever_resource_is_named(db: PgPool) {
+    let kit = Kit::new(db).await;
+    kit.sign_up().await;
+    let reuses = || async {
+        let audited: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM identity.audit_events WHERE kind = 'refresh_reuse_detected'",
+        )
+        .fetch_one(&kit.owner)
+        .await
+        .unwrap_or_default();
+        (
+            audited,
+            tracked(&kit, "identity.refresh_reuse_detected").await.len(),
+        )
+    };
+
+    // A rotated refresh token of an MCP family, presented for the API.
+    let (code, verifier) = web_mcp_code(&kit).await;
+    let first = web_redeem(&kit, &code, &verifier, Some(MCP_RESOURCE)).await;
+    let r1 = refresh_of(&first);
+    let second = web_refresh(&kit, &r1, None).await;
+    assert_eq!(second.status, StatusCode::OK, "{second:?}");
+    let r2 = refresh_of(&second);
+    let reused = web_refresh(&kit, &r1, Some(RESOURCE)).await;
+    assert_eq!(reused.json["error"], "invalid_grant", "{reused:?}");
+    assert_eq!(
+        web_refresh(&kit, &r2, None).await.json["error"],
+        "invalid_grant",
+        "the family is revoked"
+    );
+    assert_eq!(reuses().await, (1, 1));
+
+    // A spent code, presented again for the API.
+    let (code, verifier) = web_mcp_code(&kit).await;
+    let spent = web_redeem(&kit, &code, &verifier, None).await;
+    assert_eq!(spent.status, StatusCode::OK, "{spent:?}");
+    let replayed = web_redeem(&kit, &code, &verifier, Some(RESOURCE)).await;
+    assert_eq!(replayed.json["error"], "invalid_grant", "{replayed:?}");
+    assert_eq!(
+        web_refresh(&kit, &refresh_of(&spent), None).await.json["error"],
+        "invalid_grant",
+        "what the code issued is revoked"
+    );
+    assert_eq!(reuses().await, (2, 2));
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_family_from_before_resource_indicators_is_the_apis(db: PgPool) {
+    let kit = Kit::new(db).await;
+    let (code, verifier) = kit.sign_up().await;
+    let tokens = kit.redeem(&code, &verifier).await;
+    sqlx::query("UPDATE identity.refresh_families SET resource = NULL")
+        .execute(&kit.owner)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let token = refresh_of(&tokens);
+    let to_mcp = web_refresh(&kit, &token, Some(MCP_RESOURCE)).await;
+    assert_eq!(to_mcp.json["error"], "invalid_target", "{to_mcp:?}");
+    let renewed = web_refresh(&kit, &token, None).await;
+    assert_eq!(renewed.status, StatusCode::OK, "{renewed:?}");
+    assert_eq!(aud_of(&renewed), RESOURCE);
+}
+
 /// The web client's form for `grant_type` with `pairs`.
 async fn web_token(kit: &Kit, pairs: &[(&str, &str)]) -> Response {
     let secret = Kit::web_secret();
@@ -1269,13 +1426,7 @@ async fn web_token(kit: &Kit, pairs: &[(&str, &str)]) -> Response {
 async fn a_token_for_the_mcp_server_stays_for_the_mcp_server(db: PgPool) {
     let kit = Kit::new(db).await;
     kit.sign_up().await;
-    let (url, verifier) = Kit::web_authorize();
-    let authorized = kit
-        .get(&format!(
-            "{url}&resource=http%3A%2F%2Flocalhost%3A8080%2Fmcp"
-        ))
-        .await;
-    let code = authorized.location_query()["code"].clone();
+    let (code, verifier) = web_mcp_code(&kit).await;
     let redirect = format!("{ORIGIN}/bff/callback");
     let redeem = |resource: Option<&'static str>| {
         let (kit, code, redirect, verifier) = (&kit, &code, &redirect, &verifier);

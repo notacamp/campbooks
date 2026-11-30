@@ -28,8 +28,10 @@ metadata gives them, which is exactly ours.
 
 ### 3. The API stays the default
 
-A request that names no resource is for the API, as today, so every existing
-client (the web BFF, the native app, the CLI, registered apps) is unchanged.
+An authorization or `client_credentials` request that names no resource is
+for the API, as today, so every existing client (the web BFF, the native
+app, the CLI, registered apps) is unchanged. A code or refresh exchange that
+names none keeps its grant's resource.
 
 ### 4. A grant is pinned to its resource
 
@@ -51,6 +53,18 @@ refresh family copies it. At `/oauth2/token`:
 
 So no exchange ever turns a grant for one resource into a token for the
 other. A client that wants both asks for each in its own authorization.
+
+A code redeemed with the wrong resource stays unspent, and that is
+accepted: only the code's own authenticated client gets that far, after its
+redirect URI and PKCE verifier matched, so no one else can learn from it or
+use it; the code still expires within its minute and can be redeemed once.
+Burning it would only make a client's typo cost the person a new sign-in.
+
+Consent is not per resource. A person allows a client, for a set of scopes,
+in a workspace; that client may then ask for the API or the MCP server with
+those scopes. Both resources reach the same data with the same scopes, so a
+second consent would ask the same question twice. If the MCP server ever
+gives a scope more power than the API does, consent becomes per resource.
 
 ### 5. A separate audience per resource, so no token passthrough
 
@@ -86,8 +100,14 @@ URL for the MCP server's `WWW-Authenticate` challenge (next slice). The root
 
 The new operation is public (`security(())`). The token endpoint and the
 authorization endpoint are public protocol endpoints, as before. An MCP token
-carries the same scopes the person consented to; which scopes the MCP server
-requires per tool is the next slice's.
+carries the scopes the person consented to, never more than a third party
+may hold, whoever the client is: Campbooks' own apps (native, the CLI, the
+web) may hold `identity:*`, `workspaces:write`, `workspaces:admin` and
+`admin:access` for the API, but asking for one with `resource=<origin>/mcp`
+is `invalid_scope` at `/oauth2/authorize` and at `client_credentials` (the
+OIDC scopes stay allowed). The ceiling is the one third parties already
+have (`third_party_may_hold`), not a second list. Which scopes the MCP
+server requires per tool is the next slice's.
 
 ### Data, events, AI
 
@@ -99,7 +119,9 @@ requires per tool is the next slice's.
 
 ### Tracked events
 
-None added or changed. Coverage: one row, `operation
+`identity.tokens_issued` v1 gains an optional `resource`
+(`identity.token_resource`: `api` or `mcp`, never the URL), an additive
+change: events from before it have none. Coverage: one row, `operation
 identity.protected_resource_metadata_mcp`, exempt (a public read that
 changes nothing). `identity.token` keeps its row: minting for the MCP server
 tracks `identity.tokens_issued` as for the API.
