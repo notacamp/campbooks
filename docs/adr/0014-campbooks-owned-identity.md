@@ -42,7 +42,9 @@ client registration, per workspace; per-client claims such as
   in-process, on the app's own origin. The issuer is `CAMPBOOKS_PUBLIC_URL`;
   discovery at `/.well-known/openid-configuration` and
   `/.well-known/oauth-authorization-server`, protected-resource metadata at
-  `/.well-known/oauth-protected-resource` (RFC 9728, for MCP), protocol
+  `/.well-known/oauth-protected-resource` (RFC 9728, for MCP; one document
+  per resource, the API's `/api` and the MCP server's `/mcp`, each its own
+  token audience), protocol
   endpoints under `/oauth2/*`. It is **hand-rolled on crates already in the
   graph** (`jsonwebtoken`, `aws-lc-rs`) with a narrow profile (code + PKCE
   S256, client_credentials, refresh_token; nothing else) and RFC conformance

@@ -984,6 +984,56 @@ async fn the_in_process_issuer_requires_at_jwt_on_access_tokens() {
     );
 }
 
+#[tokio::test]
+async fn a_verifier_for_another_audience_accepts_only_its_own_tokens() {
+    use std::sync::atomic::Ordering;
+    const API: &str = "https://app.example.com/api";
+    const MCP: &str = "https://app.example.com/mcp";
+    let idp = TestIdp::start().await;
+    let local = Arc::new(Local {
+        idp: idp.clone(),
+        reads: 0.into(),
+        broken: false.into(),
+    });
+    let config = AuthConfig {
+        audience: API.to_owned(),
+        ..AuthConfig::default()
+    };
+    let api = TokenVerifier::in_process(&config, idp.issuer(), local.clone());
+    let mcp = api.for_audience(MCP);
+    assert_eq!(mcp.issuer(), api.issuer());
+    let token_for = |aud: &str| {
+        let mut claims = idp.claims("test:read");
+        claims["aud"] = json!(aud);
+        idp.token(&claims)
+    };
+    let (for_api, for_mcp) = (token_for(API), token_for(MCP));
+
+    assert!(api.verify(&for_api).await.is_ok());
+    assert!(mcp.verify(&for_mcp).await.is_ok());
+    for (verifier, token) in [(&api, &for_mcp), (&mcp, &for_api)] {
+        assert!(matches!(
+            verifier.verify(token).await,
+            Err(Error::Unauthorized(AuthFailure::InvalidToken))
+        ));
+    }
+    // Neither accepts a token for something else, or an ID token (the copy
+    // keeps the in-process issuer's strict `typ`).
+    let mut id_claims = idp.claims("test:read");
+    id_claims["aud"] = json!(MCP);
+    for token in [
+        token_for("https://other.example.com/mcp"),
+        idp.id_token(&id_claims),
+    ] {
+        assert!(api.verify(&token).await.is_err());
+        assert!(mcp.verify(&token).await.is_err());
+    }
+    assert_eq!(local.reads.load(Ordering::SeqCst), 1, "one key cache");
+    // An unconfigured verifier stays unconfigured.
+    let none = TokenVerifier::new(&AuthConfig::default()).for_audience(MCP);
+    assert!(!none.is_configured());
+}
+
 async fn account(super::Unbound { principal, .. }: super::Unbound<TestRead>) -> Json<Value> {
     Json(json!({ "subject": principal.subject }))
 }
@@ -1168,6 +1218,57 @@ async fn clients_are_never_looked_up() {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.json);
     assert_eq!(reply.json["kind"], "Client");
     assert_eq!(standings.asked(), 0);
+}
+
+#[tokio::test]
+async fn a_verifier_for_another_audience_keeps_revocation_and_the_issuer() {
+    const MCP: &str = "https://app.example.com/mcp";
+    let idp = TestIdp::start().await;
+    let local = Arc::new(Local {
+        idp: idp.clone(),
+        reads: 0.into(),
+        broken: false.into(),
+    });
+    let standings = Arc::new(Standings::default());
+    let config = AuthConfig {
+        audience: "https://app.example.com/api".to_owned(),
+        ..AuthConfig::default()
+    };
+    let mcp = TokenVerifier::in_process(&config, idp.issuer(), local)
+        .with_revocation(testing::unreachable_pool(), standings.clone())
+        .for_audience(MCP);
+    let app = app(mcp);
+    let mut claims = idp.claims("test:read");
+    claims["aud"] = json!(MCP);
+    claims["iat"] = Utc::now().timestamp().into();
+    let token = idp.token(&claims);
+
+    // No such account, then one in good standing.
+    call_with(&app, &token).await.assert_invalid();
+    standings.set("test-user", TokenStanding::default());
+    assert_eq!(call_with(&app, &token).await.status, StatusCode::OK);
+    // Suspended, or its sign-in ended (a revoked consent or family).
+    for standing in [
+        TokenStanding {
+            suspended: true,
+            ..TokenStanding::default()
+        },
+        TokenStanding {
+            sign_in_ended: true,
+            ..TokenStanding::default()
+        },
+    ] {
+        standings.set("test-user", standing);
+        call_with(&app, &token).await.assert_invalid();
+    }
+    standings.set("test-user", TokenStanding::default());
+    // Signed by the same key but naming another issuer.
+    let mut elsewhere = claims.clone();
+    elsewhere["iss"] = json!("https://other.example.com");
+    call_with(&app, &idp.token(&elsewhere))
+        .await
+        .assert_invalid();
+    assert!(standings.asked() >= 4, "the copy asks the port");
 }
 
 #[tokio::test]
