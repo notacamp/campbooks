@@ -117,10 +117,18 @@ pub async fn jwks(State(ctx): State<Ctx>) -> Result<Response> {
 
 /// RFC 9728 protected-resource metadata of `resource` (the API's or the
 /// MCP server's identifier, named `name`): the issuer that protects it and
-/// the scopes a third party may ask for.
-fn resource_metadata(issuer: &Issuer, resource: &str, name: &str) -> serde_json::Value {
-    let mut scopes: Vec<String> = OIDC_SCOPES.iter().map(|s| (*s).to_owned()).collect();
-    scopes.extend(third_party_scopes(&issuer.api_scopes));
+/// the scopes a third party may ask for (`scopes`, besides the OIDC ones).
+fn resource_metadata(
+    issuer: &Issuer,
+    resource: &str,
+    name: &str,
+    scopes: Vec<String>,
+) -> serde_json::Value {
+    let scopes: Vec<String> = OIDC_SCOPES
+        .iter()
+        .map(|s| (*s).to_owned())
+        .chain(scopes)
+        .collect();
     serde_json::json!({
         "resource": resource,
         "authorization_servers": [issuer.url],
@@ -132,7 +140,12 @@ fn resource_metadata(issuer: &Issuer, resource: &str, name: &str) -> serde_json:
 
 /// The API's metadata.
 fn api_metadata(issuer: &Issuer) -> serde_json::Value {
-    resource_metadata(issuer, &issuer.resource, "Campbooks API")
+    resource_metadata(
+        issuer,
+        &issuer.resource,
+        "Campbooks API",
+        third_party_scopes(&issuer.api_scopes),
+    )
 }
 
 /// The URL of the API's protected-resource metadata (RFC 9728 §3.1: the
@@ -215,9 +228,17 @@ pub async fn protected_resource_mcp(State(ctx): State<Ctx>) -> Result<Json<serde
     if !issuer.mcp_served {
         return Err(campbooks_kernel::Error::NotFound);
     }
+    // What its tools need, nothing more: a client that asks for every
+    // listed scope (as MCP clients do) asks for what an agent may hold.
+    let scopes = campbooks_kernel::operations::MCP_SCOPES
+        .into_iter()
+        .filter(|scope| issuer.api_scopes.iter().any(|s| s.name == *scope))
+        .map(ToOwned::to_owned)
+        .collect();
     Ok(Json(resource_metadata(
         issuer,
         &issuer.mcp_resource,
         "Campbooks MCP",
+        scopes,
     )))
 }

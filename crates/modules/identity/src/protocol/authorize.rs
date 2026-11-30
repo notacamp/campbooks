@@ -338,7 +338,8 @@ fn checked(
         }
         _ => return (request, Some("invalid_request")),
     }
-    let Some(scope) = allowed_scope(issuer, client, query.scope.as_deref()) else {
+    let for_mcp = issuer.mcp_served && query.resource.as_deref() == Some(&*issuer.mcp_resource);
+    let Some(scope) = allowed_scope(issuer, client, query.scope.as_deref(), for_mcp) else {
         return (request, Some("invalid_scope"));
     };
     request.scope = scope;
@@ -372,8 +373,14 @@ fn checked(
 /// otherwise. Missing means `openid`. An instance app gets the intersection
 /// of what it asks for and its ceiling (`None` when that is empty): a scope
 /// above the ceiling is not granted, and the token response's `scope` says
-/// what was.
-fn allowed_scope(issuer: &Issuer, client: &Client, requested: Option<&str>) -> Option<String> {
+/// what was. For the MCP server (`for_mcp`), an agent that described itself
+/// may also ask for what the MCP tools need.
+fn allowed_scope(
+    issuer: &Issuer,
+    client: &Client,
+    requested: Option<&str>,
+    for_mcp: bool,
+) -> Option<String> {
     let requested = requested.unwrap_or("openid");
     let mut scopes: Vec<&str> = Vec::new();
     for scope in requested.split_whitespace() {
@@ -382,7 +389,12 @@ fn allowed_scope(issuer: &Issuer, client: &Client, requested: Option<&str>) -> O
         if scope == campbooks_kernel::admin::ACCESS_SCOPE && !client.is_first_party() {
             continue;
         }
-        if !client.may_ask_for(scope, &issuer.api_scopes) {
+        let may = if for_mcp {
+            client.may_ask_for_mcp(scope, &issuer.api_scopes)
+        } else {
+            client.may_ask_for(scope, &issuer.api_scopes)
+        };
+        if !may {
             if client.kind == Kind::Instance {
                 continue;
             }

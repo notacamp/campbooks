@@ -43,22 +43,23 @@ fn form(pairs: &[(&str, &str)]) -> String {
         .finish()
 }
 
-/// The agent registers itself (RFC 7591); its client id.
-async fn register(browser: &Browser) -> String {
+/// The agent registers itself (RFC 7591) for `scope`, or none; its client
+/// id.
+async fn register(browser: &Browser, scope: Option<&str>) -> String {
+    let mut metadata = json!({
+        "client_name": "Desk Agent",
+        "redirect_uris": [CALLBACK],
+        "grant_types": ["authorization_code", "refresh_token"],
+    });
+    if let Some(scope) = scope {
+        metadata["scope"] = scope.into();
+    }
     let registered = browser
         .raw(
             Method::POST,
             "/oauth2/register",
             &[("content-type", "application/json")],
-            Some(
-                json!({
-                    "client_name": "Desk Agent",
-                    "redirect_uris": [CALLBACK],
-                    "grant_types": ["authorization_code", "refresh_token"],
-                    "scope": SCOPE,
-                })
-                .to_string(),
-            ),
+            Some(metadata.to_string()),
         )
         .await;
     assert_eq!(
@@ -70,25 +71,38 @@ async fn register(browser: &Browser) -> String {
     registered.json()["client_id"].as_str().unwrap().to_owned()
 }
 
-/// The person allows `client` in `workspace` for `resource`; the agent's
-/// access token.
-async fn allow(browser: &mut Browser, client: &str, workspace: &str, resource: &str) -> String {
-    let verifier = campbooks_kernel::crypto::random_token();
+/// The agent's authorization request for `scope` and `resource`, with
+/// `verifier`'s PKCE challenge.
+fn authorize_url(client: &str, scope: &str, resource: &str, verifier: &str) -> String {
     let mut authorize = url::Url::parse(&format!("{ORIGIN}/oauth2/authorize")).unwrap();
     authorize
         .query_pairs_mut()
         .append_pair("response_type", "code")
         .append_pair("client_id", client)
         .append_pair("redirect_uri", CALLBACK)
-        .append_pair("scope", SCOPE)
+        .append_pair("scope", scope)
         .append_pair("state", "agent-state")
         .append_pair(
             "code_challenge",
-            &campbooks_kernel::crypto::pkce_challenge(&verifier),
+            &campbooks_kernel::crypto::pkce_challenge(verifier),
         )
         .append_pair("code_challenge_method", "S256")
         .append_pair("resource", resource);
-    let next = browser.get(authorize.as_str()).await.location();
+    authorize.into()
+}
+
+/// The person allows `client` in `workspace` for `resource`, asked for
+/// `scope`; the token response.
+async fn allow(
+    browser: &mut Browser,
+    client: &str,
+    workspace: &str,
+    resource: &str,
+    scope: &str,
+) -> Value {
+    let verifier = campbooks_kernel::crypto::random_token();
+    let authorize = authorize_url(client, scope, resource, &verifier);
+    let next = browser.get(&authorize).await.location();
     let back = if let Some(request) = next.strip_prefix("/consent?request=") {
         let allowed = browser
             .send(
@@ -127,7 +141,12 @@ async fn allow(browser: &mut Browser, client: &str, workspace: &str, resource: &
         )
         .await;
     assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.body);
-    tokens.json()["access_token"].as_str().unwrap().to_owned()
+    tokens.json()
+}
+
+/// The access token of a token response.
+fn access_token(tokens: &Value) -> String {
+    tokens["access_token"].as_str().unwrap().to_owned()
 }
 
 /// The agent's side of the MCP server.
@@ -235,8 +254,17 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
         "POST /mcp, no token -> 401 resource_metadata=<origin>/.well-known/oauth-protected-resource/mcp",
     );
 
-    let client = register(&browser).await;
-    let mcp_token = allow(&mut browser, &client, &home, &format!("{ORIGIN}/mcp")).await;
+    let client = register(&browser, Some(SCOPE)).await;
+    let mcp_token = access_token(
+        &allow(
+            &mut browser,
+            &client,
+            &home,
+            &format!("{ORIGIN}/mcp"),
+            SCOPE,
+        )
+        .await,
+    );
     step(&format!(
         "{client} registers; Ana allows it in Home for <origin>/mcp ({SCOPE})"
     ));
@@ -445,7 +473,16 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
         )
         .await;
     assert_eq!(in_api.status, StatusCode::UNAUTHORIZED, "{}", in_api.body);
-    let api_token = allow(&mut browser, &client, &home, &format!("{ORIGIN}/api")).await;
+    let api_token = access_token(
+        &allow(
+            &mut browser,
+            &client,
+            &home,
+            &format!("{ORIGIN}/api"),
+            SCOPE,
+        )
+        .await,
+    );
     let with_api = Agent {
         browser: &outside,
         bearer: format!("Bearer {api_token}"),
@@ -524,6 +561,94 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
         );
     }
     step("every log line checked: one per tool call, no token, no task title");
+}
+
+/// Claude Code's case: an agent whose metadata names no scope (so it reads
+/// only) asks for every scope the MCP server lists, and gets the MCP tools,
+/// changes included, for the MCP server alone.
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_agent_that_named_no_scope_gets_what_the_mcp_tools_need(db: PgPool) {
+    let (mut browser, google, _) = world(db).await;
+    println!("\nAn agent that names no scope of its own (like Claude Code) connects:");
+    sign_up_through_bff(&mut browser, &google).await;
+    let home = create_workspace(&mut browser, "Home").await;
+    let metadata = browser
+        .raw(
+            Method::GET,
+            &format!("{ORIGIN}/.well-known/oauth-protected-resource/mcp"),
+            &[],
+            None,
+        )
+        .await;
+    let listed: Vec<String> = metadata.json()["scopes_supported"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|scope| scope.as_str().unwrap().to_owned())
+        .collect();
+    assert!(listed.iter().any(|s| s == "tasks:write"), "{listed:?}");
+    for absent in [
+        "assistant:write",
+        "connectors:write",
+        "system:read",
+        "workspaces:write",
+        "identity:read",
+    ] {
+        assert!(!listed.iter().any(|s| s == absent), "{absent}: {listed:?}");
+    }
+    let every = listed.join(" ");
+    step(&format!(
+        "the MCP server lists only what its tools need: {every}"
+    ));
+
+    let client = register(&browser, None).await;
+    let api = authorize_url(
+        &client,
+        &every,
+        &format!("{ORIGIN}/api"),
+        "v".repeat(43).as_str(),
+    );
+    let refused = browser.get(&api).await.location();
+    assert!(refused.contains("error=invalid_scope"), "{refused}");
+    step(&format!(
+        "{client} registers naming no scope; asking the API for all of it -> invalid_scope (it reads only)"
+    ));
+
+    let tokens = allow(
+        &mut browser,
+        &client,
+        &home,
+        &format!("{ORIGIN}/mcp"),
+        &every,
+    )
+    .await;
+    assert_eq!(tokens["scope"], every.as_str());
+    step("asking <origin>/mcp for the same -> consent, allowed in Home; the token holds all of it");
+
+    let outside = browser.another();
+    let agent = Agent {
+        browser: &outside,
+        bearer: format!("Bearer {}", access_token(&tokens)),
+        next_id: std::cell::Cell::new(1),
+    };
+    let tools = agent.rpc("tools/list", json!({})).await;
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    for present in [
+        "conversations_archive",
+        "tasks_create",
+        "schedule_list_events",
+    ] {
+        assert!(names.contains(&present), "{present}: {names:?}");
+    }
+    step(&format!(
+        "tools/list -> {} tools, changes included (conversations_archive, tasks_create, ...)",
+        names.len()
+    ));
 }
 
 /// Without the in-process issuer there is no MCP server: `/mcp` is not
