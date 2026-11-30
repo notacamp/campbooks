@@ -8,6 +8,7 @@ use crate::{
     api::{self, Request},
     commands,
     ctx::{Ctx, Globals, Runtime},
+    day::{self, InboxOptions, TaskOptions, Which},
     error::{EXIT_USAGE, Error},
     i18n::{Locale, Messages},
     login::{self, Options},
@@ -60,6 +61,41 @@ enum Command {
     Workspaces {
         #[command(subcommand)]
         action: Option<WorkspacesAction>,
+    },
+    /// What needs you, in Home's order and bands.
+    Home,
+    /// Your inbox, newest first.
+    Inbox {
+        /// Only this stream (primary, updates, receipts or newsletters).
+        #[arg(long, value_name = "STREAM")]
+        stream: Option<String>,
+        /// Only conversations with unread messages.
+        #[arg(long)]
+        unread: bool,
+        /// Show at most this many.
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
+    },
+    /// Your open tasks, overdue first.
+    Tasks {
+        /// Only overdue tasks.
+        #[arg(long)]
+        overdue: bool,
+        /// Only tasks due this day: today, tomorrow or YYYY-MM-DD.
+        #[arg(long, value_name = "DAY", conflicts_with_all = ["undated", "overdue"])]
+        due: Option<String>,
+        /// Only tasks with no due day.
+        #[arg(long, conflicts_with = "overdue")]
+        undated: bool,
+    },
+    /// Today: the calendar, the tasks due and what needs an answer.
+    Today,
+    /// Tomorrow, the same way.
+    Tomorrow,
+    /// Any day, the same way: campbooks day 2026-12-01
+    Day {
+        /// The day: YYYY-MM-DD, today or tomorrow.
+        date: String,
     },
     /// Print a fresh access token, for curl.
     Token,
@@ -134,6 +170,40 @@ async fn dispatch(ctx: &mut Ctx, command: Command) -> Result<(), Error> {
         Command::Workspaces {
             action: Some(WorkspacesAction::Use { selector }),
         } => commands::workspaces_use(ctx, &selector).await,
+        Command::Home => day::home(ctx).await,
+        Command::Inbox {
+            stream,
+            unread,
+            limit,
+        } => {
+            day::inbox(
+                ctx,
+                &InboxOptions {
+                    stream,
+                    unread,
+                    limit,
+                },
+            )
+            .await
+        }
+        Command::Tasks {
+            overdue,
+            due,
+            undated,
+        } => {
+            day::tasks(
+                ctx,
+                &TaskOptions {
+                    overdue,
+                    due,
+                    undated,
+                },
+            )
+            .await
+        }
+        Command::Today => day::day(ctx, &Which::Today).await,
+        Command::Tomorrow => day::day(ctx, &Which::Tomorrow).await,
+        Command::Day { date } => day::day(ctx, &Which::On(date)).await,
         Command::Token => commands::token(ctx).await,
         Command::Api {
             method,

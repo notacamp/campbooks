@@ -66,6 +66,24 @@ impl Out {
         }
     }
 
+    /// `text` in bold, when data goes to a terminal that wants colour.
+    pub fn bold(&self, text: &str) -> String {
+        if self.tty && self.colour {
+            format!("\u{1b}[1m{text}\u{1b}[0m")
+        } else {
+            text.to_owned()
+        }
+    }
+
+    /// `text` in red, when data goes to a terminal that wants colour.
+    pub fn alert(&self, text: &str) -> String {
+        if self.tty && self.colour {
+            format!("\u{1b}[31m{text}\u{1b}[0m")
+        } else {
+            text.to_owned()
+        }
+    }
+
     /// Flush both streams.
     pub fn flush(&mut self) {
         let _ = self.stdout.flush();

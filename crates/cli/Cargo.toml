@@ -17,6 +17,8 @@ path = "src/main.rs"
 # constant-time comparison of `state`.
 aws-lc-rs.workspace = true
 base64.workspace = true
+# The local day and zone, for `today`, `tomorrow` and `utc_offset`.
+chrono.workspace = true
 clap.workspace = true
 # The API and the issuer, over rustls. No redirects are ever followed.
 reqwest.workspace = true
