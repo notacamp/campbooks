@@ -1,5 +1,6 @@
-# The MCP endpoint (campbooks-cloud#426, OpenSpec change mcp-endpoint): AI
-# agents call catalogued operations as tools of the MCP server, at <origin>/mcp.
+# MCP agents as callers (campbooks-cloud#426, OpenSpec change
+# mcp-tool-catalogue): AI agents will call catalogued operations as tools of
+# the MCP server, at <origin>/mcp (change mcp-endpoint).
 # A new actor type, `agent` (the agent's client id when Campbooks minted it, on
 # behalf of the person), and the events the operations an agent may call track
 # list it among who may cause them. /mcp itself is not a catalogued operation
