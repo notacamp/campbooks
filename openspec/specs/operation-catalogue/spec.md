@@ -17,16 +17,23 @@ extension with `mutates` (boolean), `automation` (boolean), `assistant`
 `rate_limit` (`send`: the operation is counted in the send class of the
 per-caller rate limits instead of the write class) and `secret_once`
 (`true`: its successful answer shows a secret once, which the idempotency
-layer never stores). An
+layer never stores) and `mcp` (`true`: AI agents may call it as a tool of
+the MCP server; written only when true). An
 operation with `mutates: true` SHALL use POST, PUT, PATCH or DELETE, and one
 with `mutates: false` SHALL use GET or HEAD. An `undo` SHALL name an existing
 mutating operation and SHALL only appear on a mutating operation. A
 `rate_limit` SHALL only appear on a mutating operation and SHALL only be
 `send`. A `secret_once` SHALL be a boolean and SHALL only appear on a
 mutating operation. An operation with `risk: high` SHALL NOT opt
-automation or the assistant in (`automation` and `assistant` false): a
-high-risk operation is the person's own request only, since whether an
-invocation is "confirmed" is said by the code making it. A mutating operation
+automation, the assistant or MCP agents in (`automation`, `assistant` and
+`mcp` false): a high-risk operation is the person's own request only, since
+whether an invocation is "confirmed" is said by the code making it. An
+operation with `mcp: true` SHALL be a route in a workspace (its path names
+`{workspace_id}`), SHALL NOT be `secret_once`, SHALL answer every success
+with `application/json` or no body, SHALL NOT require an `identity:*`,
+`workspaces:write`, `workspaces:admin` or `admin:access` scope, and, when
+it mutates, SHALL name an `undo` that itself has `mcp: true` or be the
+`undo` of an operation that has `mcp: true`. A mutating operation
 whose answer below 400 has a field that looks like a secret, at any depth
 of its schema, or that redirects (a 3xx, whose `Location` may carry a
 ticket), SHALL declare `secret_once`, or the field (or `Location`) SHALL be
@@ -61,8 +68,16 @@ any violation.
 - **THEN** `cargo xtask arch` fails naming the operation
 
 #### Scenario: A high-risk operation opted in for an invoker
-- **WHEN** an operation declares `x-campbooks.risk: high` with `assistant: true` or `automation: true`
+- **WHEN** an operation declares `x-campbooks.risk: high` with `assistant: true`, `automation: true` or `mcp: true`
 - **THEN** `cargo xtask arch` fails naming the operation and the caller kind
+
+#### Scenario: An MCP change an agent cannot take back
+- **WHEN** a mutating operation declares `x-campbooks.mcp: true` and its `undo` does not opt MCP in, or it names no undo and is the undo of no MCP operation
+- **THEN** `cargo xtask arch` fails naming the operation
+
+#### Scenario: An MCP operation outside a workspace, or not JSON
+- **WHEN** an operation with `x-campbooks.mcp: true` is not a `{workspace_id}` route, is `secret_once`, answers a success with `text/event-stream` or a file, or requires `workspaces:write`
+- **THEN** `cargo xtask arch` fails naming the operation and the rule
 
 #### Scenario: A secret-looking answer
 - **WHEN** a mutating operation without `secret_once` answers 201 with a nested `refresh_token`, `clientSecret`, `api_key`, `invite_link` or `code`, or redirects (303)
@@ -87,8 +102,12 @@ declared by some module at the version the handler reads.
 
 ### Requirement: Invoke an operation by id
 The kernel SHALL run an operation, given its `operationId`, an input, a
-principal, a caller kind (automation or assistant), an optional workspace and
-an optional idempotency key, through the same router HTTP requests reach.
+principal, a caller kind (automation, assistant or MCP agent), an optional
+workspace and an optional idempotency key, through the same router HTTP
+requests reach. The input's path parameters SHALL fill the path; when the
+operation declares a body, its declared query parameters SHALL go to the
+query string and the rest to the body, and otherwise the rest SHALL be the
+query string.
 Before dispatching it SHALL refuse unknown operations, operations whose
 `x-campbooks` does not allow the caller kind, high-risk operations not
 confirmed by the user, and mutating operations without an idempotency key.
@@ -107,6 +126,14 @@ be attachable in-process.
 #### Scenario: A retried mutation
 - **WHEN** automation invokes the same mutating operation twice with the same idempotency key and input
 - **THEN** the handler runs once and the second call returns the stored result marked as replayed
+
+#### Scenario: A body and a query parameter
+- **WHEN** an MCP agent invokes an operation that takes a JSON body and a declared query parameter `version`, with both in its input
+- **THEN** `version` reaches the handler in the query string and the rest of the input as the body
+
+#### Scenario: An MCP agent and an assistant-only operation
+- **WHEN** an MCP agent invokes an operation whose `x-campbooks.mcp` is false
+- **THEN** the call is refused before the handler runs
 
 ### Requirement: Idempotent mutating operations
 For every operation whose `x-campbooks.mutates` is true, a request with an
@@ -237,7 +264,8 @@ again.
 
 ### Requirement: A handler knows who invoked it
 The `Workspace<S>` extractor SHALL tell a handler who ran the request
-in-process (`invoked_by`: the assistant or automation, through `invoke`) or
+in-process (`invoked_by`: the assistant, automation or an MCP agent,
+through `invoke`) or
 that it arrived over HTTP (`None`). The kernel SHALL set it only from a
 request extension that `invoke` attaches, private to the kernel: no
 header, token claim or body can set or clear it, and no module can make
@@ -251,6 +279,10 @@ arrived.
 #### Scenario: Sam's own request
 - **WHEN** Sam's client calls the same operation over HTTP with his token, whatever headers it sends
 - **THEN** its handler sees `invoked_by` as `None`
+
+#### Scenario: An MCP agent calls an operation
+- **WHEN** an MCP agent Sam allowed in his workspace invokes an operation there
+- **THEN** its handler sees `invoked_by` as an MCP agent, never Sam's own request
 
 ### Requirement: Idempotency request hashes are keyed
 The hash the idempotency layer keeps to tell an identical retry from a
