@@ -7,7 +7,7 @@
     "instance_refused": "{{host}} answered with an error ({{status}}).",
     "bad_instance": "\"{{value}}\" isn't a valid instance address. Use an https:// address.",
     "denied": "Sign-in was cancelled in the browser.",
-    "timeout": "Nobody finished signing in within 5 minutes. Run `campbooks login` to try again.",
+    "timeout": "Sign-in wasn't finished within 5 minutes. Run `campbooks login` to try again.",
     "login_failed": "Sign-in didn't complete ({{reason}}).",
     "credentials_readable": "{{path}} can be read by other people on this computer. Run `chmod 600 {{path}}` and try again.",
     "credentials_failed": "Couldn't read or save the sign-in on this computer ({{reason}}).",

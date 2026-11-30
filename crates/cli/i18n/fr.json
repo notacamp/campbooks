@@ -7,7 +7,7 @@
     "instance_refused": "{{host}} a répondu par une erreur ({{status}}).",
     "bad_instance": "\"{{value}}\" n'est pas une adresse d'instance valide. Utilisez une adresse https://.",
     "denied": "La connexion a été annulée dans le navigateur.",
-    "timeout": "Personne n'a terminé la connexion en 5 minutes. Lancez `campbooks login` pour réessayer.",
+    "timeout": "La connexion n'a pas été terminée dans les 5 minutes. Lancez `campbooks login` pour réessayer.",
     "login_failed": "La connexion n'a pas abouti ({{reason}}).",
     "credentials_readable": "{{path}} peut être lu par d'autres personnes sur cet ordinateur. Lancez `chmod 600 {{path}}` puis réessayez.",
     "credentials_failed": "Impossible de lire ou d'enregistrer la connexion sur cet ordinateur ({{reason}}).",

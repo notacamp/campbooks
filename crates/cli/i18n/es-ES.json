@@ -7,7 +7,7 @@
     "instance_refused": "{{host}} ha respondido con un error ({{status}}).",
     "bad_instance": "\"{{value}}\" no es una dirección de instancia válida. Usa una dirección https://.",
     "denied": "Se canceló el inicio de sesión en el navegador.",
-    "timeout": "Nadie terminó de iniciar sesión en 5 minutos. Ejecuta `campbooks login` para intentarlo de nuevo.",
+    "timeout": "No se completó el inicio de sesión en 5 minutos. Ejecuta `campbooks login` para intentarlo de nuevo.",
     "login_failed": "El inicio de sesión no se completó ({{reason}}).",
     "credentials_readable": "{{path}} puede ser leído por otras personas de este ordenador. Ejecuta `chmod 600 {{path}}` e inténtalo de nuevo.",
     "credentials_failed": "No se pudo leer ni guardar el inicio de sesión en este ordenador ({{reason}}).",
