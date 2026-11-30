@@ -8,7 +8,7 @@ use axum::http::{Method, StatusCode};
 use sqlx::PgPool;
 
 use crate::{
-    domain::clients::NATIVE_CLIENT_ID,
+    domain::clients::{NATIVE_CLIENT_ID, WEB_CLIENT_ID},
     testkit::{FOREIGN, HOME, Kit, MEMBER_IN_HOME, MEMBER_ONLY, ORIGIN, Response, WORK, query},
     tracking_tests::{account_of, no_address, tracked},
 };
@@ -16,6 +16,7 @@ use crate::{
 const LOOPBACK: &str = "http://127.0.0.1:53124/callback";
 const AGENT_CALLBACK: &str = "https://agent.example.com/callback";
 const RESOURCE: &str = "http://localhost:8080/api";
+const MCP_RESOURCE: &str = "http://localhost:8080/mcp";
 
 /// Follow `url` (an authorization) to the consent screen; the request id.
 async fn to_consent(kit: &Kit, url: &str) -> String {
@@ -1225,16 +1226,23 @@ async fn a_client_known_by_its_metadata_document(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../../migrations")]
-async fn resource_indicators_name_the_api_only(db: PgPool) {
+async fn resource_indicators_name_the_api_or_the_mcp_server_only(db: PgPool) {
     let kit = Kit::new(db).await;
     kit.sign_up().await;
-    let (url, _) = Kit::web_authorize();
-    let other = kit
-        .get(&format!(
-            "{url}&resource=https%3A%2F%2Fother.example.com%2Fapi"
-        ))
-        .await;
-    assert_eq!(other.location_query()["error"], "invalid_target");
+    for other in [
+        "https%3A%2F%2Fother.example.com%2Fapi",
+        "https%3A%2F%2Fother.example.com%2Fmcp",
+        "http%3A%2F%2Flocalhost%3A8080%2Fmcp%2F",
+        "http%3A%2F%2Flocalhost%3A8080",
+    ] {
+        let (url, _) = Kit::web_authorize();
+        let refused = kit.get(&format!("{url}&resource={other}")).await;
+        assert_eq!(
+            refused.location_query()["error"],
+            "invalid_target",
+            "{other}"
+        );
+    }
     let (url, verifier) = Kit::web_authorize();
     let ok = kit
         .get(&format!(
@@ -1244,6 +1252,109 @@ async fn resource_indicators_name_the_api_only(db: PgPool) {
     let tokens = kit.redeem(&ok.location_query()["code"], &verifier).await;
     let (_, claims) = Kit::decode(tokens.json["access_token"].as_str().unwrap_or_default());
     assert_eq!(claims["aud"], RESOURCE);
+}
+
+/// The web client's form for `grant_type` with `pairs`.
+async fn web_token(kit: &Kit, pairs: &[(&str, &str)]) -> Response {
+    let secret = Kit::web_secret();
+    let mut form = vec![
+        ("client_id", WEB_CLIENT_ID),
+        ("client_secret", secret.as_str()),
+    ];
+    form.extend_from_slice(pairs);
+    kit.post_form("/oauth2/token", &form).await
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_token_for_the_mcp_server_stays_for_the_mcp_server(db: PgPool) {
+    let kit = Kit::new(db).await;
+    kit.sign_up().await;
+    let (url, verifier) = Kit::web_authorize();
+    let authorized = kit
+        .get(&format!(
+            "{url}&resource=http%3A%2F%2Flocalhost%3A8080%2Fmcp"
+        ))
+        .await;
+    let code = authorized.location_query()["code"].clone();
+    let redirect = format!("{ORIGIN}/bff/callback");
+    let redeem = |resource: Option<&'static str>| {
+        let (kit, code, redirect, verifier) = (&kit, &code, &redirect, &verifier);
+        async move {
+            let mut pairs = vec![
+                ("grant_type", "authorization_code"),
+                ("code", code.as_str()),
+                ("redirect_uri", redirect.as_str()),
+                ("code_verifier", verifier.as_str()),
+            ];
+            pairs.extend(resource.map(|r| ("resource", r)));
+            web_token(kit, &pairs).await
+        }
+    };
+
+    // Redeemed for the API: refused, and the code is not spent.
+    let for_api = redeem(Some(RESOURCE)).await;
+    assert_eq!(for_api.status, StatusCode::BAD_REQUEST, "{for_api:?}");
+    assert_eq!(for_api.json["error"], "invalid_target");
+    let tokens = redeem(Some(MCP_RESOURCE)).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{tokens:?}");
+    let (_, claims) = Kit::decode(tokens.json["access_token"].as_str().unwrap_or_default());
+    assert_eq!(claims["aud"], MCP_RESOURCE);
+
+    // Refreshed for the API: refused, and nothing is rotated.
+    let refresh = tokens.json["refresh_token"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let refreshed = |token: String, resource: Option<&'static str>| {
+        let kit = &kit;
+        async move {
+            let mut pairs = vec![
+                ("grant_type", "refresh_token"),
+                ("refresh_token", token.as_str()),
+            ];
+            pairs.extend(resource.map(|r| ("resource", r)));
+            web_token(kit, &pairs).await
+        }
+    };
+    let for_api = refreshed(refresh.clone(), Some(RESOURCE)).await;
+    assert_eq!(for_api.status, StatusCode::BAD_REQUEST, "{for_api:?}");
+    assert_eq!(for_api.json["error"], "invalid_target");
+    let mut token = refresh;
+    for resource in [None, Some(MCP_RESOURCE)] {
+        let next = refreshed(token, resource).await;
+        assert_eq!(next.status, StatusCode::OK, "{resource:?}: {next:?}");
+        let (_, claims) = Kit::decode(next.json["access_token"].as_str().unwrap_or_default());
+        assert_eq!(claims["aud"], MCP_RESOURCE, "{resource:?}");
+        token = next.json["refresh_token"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+    }
+    let elsewhere = refreshed(token, Some("https://other.example.com/mcp")).await;
+    assert_eq!(elsewhere.json["error"], "invalid_target");
+    // The code was spent once: a replay is refused (and ends the family) as
+    // before.
+    assert_eq!(
+        redeem(Some(MCP_RESOURCE)).await.json["error"],
+        "invalid_grant"
+    );
+
+    // A token for the API asked without a resource stays the API's, and
+    // naming the MCP server at its refresh is refused.
+    let (url, verifier) = Kit::web_authorize();
+    let code = kit.get(&url).await.location_query()["code"].clone();
+    let api = kit.redeem(&code, &verifier).await;
+    let (_, claims) = Kit::decode(api.json["access_token"].as_str().unwrap_or_default());
+    assert_eq!(claims["aud"], RESOURCE);
+    let to_mcp = refreshed(
+        api.json["refresh_token"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        Some(MCP_RESOURCE),
+    )
+    .await;
+    assert_eq!(to_mcp.json["error"], "invalid_target");
 }
 
 #[sqlx::test(migrations = "../../../migrations")]
@@ -1260,13 +1371,27 @@ async fn discovery_names_registration_and_the_protected_resource(db: PgPool) {
             .as_array()
             .is_some_and(|g| g.iter().any(|g| g == "client_credentials"))
     );
-    for path in [
-        "/.well-known/oauth-protected-resource/api",
-        "/.well-known/oauth-protected-resource",
+    for (path, expected, name) in [
+        (
+            "/.well-known/oauth-protected-resource/api",
+            RESOURCE,
+            "Campbooks API",
+        ),
+        (
+            "/.well-known/oauth-protected-resource",
+            RESOURCE,
+            "Campbooks API",
+        ),
+        (
+            "/.well-known/oauth-protected-resource/mcp",
+            MCP_RESOURCE,
+            "Campbooks MCP",
+        ),
     ] {
         let resource = kit.get(path).await;
         assert_eq!(resource.status, StatusCode::OK, "{path}");
-        assert_eq!(resource.json["resource"], RESOURCE);
+        assert_eq!(resource.json["resource"], expected);
+        assert_eq!(resource.json["resource_name"], name);
         assert_eq!(
             resource.json["authorization_servers"],
             serde_json::json!([ORIGIN])

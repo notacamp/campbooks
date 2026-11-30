@@ -102,6 +102,12 @@ impl Issuer {
         self.clock.now()
     }
 
+    /// Whether `resource` names a resource this issuer mints tokens for (RFC
+    /// 8707): the API's or the MCP server's, compared exactly.
+    pub fn accepts_resource(&self, resource: &str) -> bool {
+        resource == self.resource || resource == self.mcp_resource
+    }
+
     /// The issuer session cookie the request carries.
     pub fn session_cookie(&self, headers: &HeaderMap) -> Option<String> {
         self.cookies.read(headers, crate::web::SESSION_COOKIE)
@@ -115,6 +121,7 @@ fn openapi_router() -> OpenApiRouter<Ctx> {
         .routes(routes!(discovery::jwks))
         .routes(routes!(discovery::protected_resource))
         .routes(routes!(discovery::protected_resource_root))
+        .routes(routes!(discovery::protected_resource_mcp))
         .routes(routes!(register::register))
         .routes(routes!(authorize::authorize))
         .routes(routes!(token::token))

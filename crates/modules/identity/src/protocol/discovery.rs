@@ -115,19 +115,24 @@ pub async fn jwks(State(ctx): State<Ctx>) -> Result<Response> {
     Ok(response)
 }
 
-/// RFC 9728 protected-resource metadata of the API: its resource
-/// identifier, the issuer that protects it and the scopes a third party may
-/// ask for.
-fn resource_metadata(issuer: &Issuer) -> serde_json::Value {
+/// RFC 9728 protected-resource metadata of `resource` (the API's or the
+/// MCP server's identifier, named `name`): the issuer that protects it and
+/// the scopes a third party may ask for.
+fn resource_metadata(issuer: &Issuer, resource: &str, name: &str) -> serde_json::Value {
     let mut scopes: Vec<String> = OIDC_SCOPES.iter().map(|s| (*s).to_owned()).collect();
     scopes.extend(third_party_scopes(&issuer.api_scopes));
     serde_json::json!({
-        "resource": issuer.resource,
+        "resource": resource,
         "authorization_servers": [issuer.url],
         "scopes_supported": scopes,
         "bearer_methods_supported": ["header"],
-        "resource_name": "Campbooks API",
+        "resource_name": name,
     })
+}
+
+/// The API's metadata.
+fn api_metadata(issuer: &Issuer) -> serde_json::Value {
+    resource_metadata(issuer, &issuer.resource, "Campbooks API")
 }
 
 /// The URL of the API's protected-resource metadata (RFC 9728 §3.1: the
@@ -138,6 +143,16 @@ pub fn resource_metadata_url(issuer: &Issuer) -> String {
         "{}{RESOURCE_METADATA_PATH}{}",
         issuer.url,
         crate::deps::API_RESOURCE_PATH
+    )
+}
+
+/// The URL of the MCP server's protected-resource metadata (RFC 9728 §3.1),
+/// for its `WWW-Authenticate: Bearer resource_metadata=`.
+pub fn mcp_resource_metadata_url(issuer: &Issuer) -> String {
+    format!(
+        "{}{RESOURCE_METADATA_PATH}{}",
+        issuer.url,
+        crate::deps::MCP_RESOURCE_PATH
     )
 }
 
@@ -159,7 +174,7 @@ const RESOURCE_METADATA_PATH: &str = "/.well-known/oauth-protected-resource";
     ),
 )]
 pub async fn protected_resource(State(ctx): State<Ctx>) -> Result<Json<serde_json::Value>> {
-    Ok(Json(resource_metadata(ctx.issuer()?)))
+    Ok(Json(api_metadata(ctx.issuer()?)))
 }
 
 /// The same document at the root, for clients that look there.
@@ -176,5 +191,29 @@ pub async fn protected_resource(State(ctx): State<Ctx>) -> Result<Json<serde_jso
     ),
 )]
 pub async fn protected_resource_root(State(ctx): State<Ctx>) -> Result<Json<serde_json::Value>> {
-    Ok(Json(resource_metadata(ctx.issuer()?)))
+    Ok(Json(api_metadata(ctx.issuer()?)))
+}
+
+/// The MCP server's protected-resource metadata (RFC 9728), at the path RFC
+/// 9728 §3.1 derives from its resource identifier, `<origin>/mcp`. Its
+/// tokens are for it alone: the API refuses them, and it refuses the API's.
+#[utoipa::path(
+    get,
+    path = "/.well-known/oauth-protected-resource/mcp",
+    tag = "identity",
+    operation_id = "identity.protected_resource_metadata_mcp",
+    extensions(("x-campbooks" = json!(Operation::query().access("identity.discovery", campbooks_kernel::authz::Action::Read)))),
+    security(()),
+    responses(
+        (status = 200, description = "The MCP server's metadata.", body = Object),
+        (status = 404, description = "Another identity provider serves this instance."),
+    ),
+)]
+pub async fn protected_resource_mcp(State(ctx): State<Ctx>) -> Result<Json<serde_json::Value>> {
+    let issuer = ctx.issuer()?;
+    Ok(Json(resource_metadata(
+        issuer,
+        &issuer.mcp_resource,
+        "Campbooks MCP",
+    )))
 }

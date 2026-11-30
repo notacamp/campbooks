@@ -94,7 +94,8 @@ pub struct AuthorizeQuery {
     pub prompt: Option<String>,
     /// Seconds since the person last authenticated, at most.
     pub max_age: Option<i64>,
-    /// The resource the token is for (RFC 8707): the API's resource URI.
+    /// The resource the token is for (RFC 8707): the API's or the MCP
+    /// server's resource URI; the API's when absent.
     pub resource: Option<String>,
 }
 
@@ -343,7 +344,7 @@ fn checked(
     request.scope = scope;
     match query.resource.as_deref() {
         None => {}
-        Some(resource) if resource == issuer.resource => {
+        Some(resource) if issuer.accepts_resource(resource) => {
             request.resource = Some(resource.to_owned());
         }
         Some(_) => return (request, Some("invalid_target")),
