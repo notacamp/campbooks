@@ -1,0 +1,28 @@
+# The terminal client (campbooks-cloud#427, OpenSpec change
+# add-cli-terminal-sign-in): `campbooks-cli`, a first-party public client, joins
+# every client-id pattern and the client actor's description (an additive
+# widening: every value valid before stays valid). No new event, operation,
+# job or handler, so no Coverage rows.
+# Applied with
+# `cargo run -p campbooks-tracking-plan -- apply tracking/patches/0030-cli-client.yaml`.
+changelog:
+  - date: "2026-11-30"
+    plan_version: 32
+    change: "The terminal client (campbooks-cloud#427): campbooks-cli joins every client-id pattern and the client actor's description; no new event."
+    pr: "#739"
+
+properties:
+  - { event: "identity.client_removed", version: 1, property: "client_id", type: "code", required: true, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "The client's id." }
+  - { event: "identity.consent_denied", version: 1, property: "client_id", type: "code", required: false, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "Its client id, when Campbooks minted it; absent for a metadata-document client." }
+  - { event: "identity.refresh_reuse_detected", version: 1, property: "client_id", type: "code", required: false, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "Its client id, when Campbooks minted it; absent for a metadata-document client." }
+  - { event: "identity.refresh_token_revoked", version: 1, property: "client_id", type: "code", required: false, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "Its client id, when Campbooks minted it; absent for a metadata-document client." }
+  - { event: "identity.tokens_issued", version: 1, property: "client_id", type: "code", required: false, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "Its client id, when Campbooks minted it; absent for a metadata-document client." }
+
+records:
+  - { record: "identity.client", field: "client_id", type: "code", required: false, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "Its client id, when Campbooks minted it; absent for a metadata-document client, whose id is a URL." }
+  - { record: "identity.consent", field: "client_id", type: "code", required: false, classification: "id", pattern: "^(campbooks-web|campbooks-native|campbooks-cli|cb_[A-Za-z0-9_-]{22}|dcr_[A-Za-z0-9_-]{22}|app_[A-Za-z0-9_-]{22})$", description: "The client it lets in, when Campbooks minted its id; absent for a metadata-document client." }
+
+actors:
+  - type: "client"
+    id_is: "the OAuth client id when Campbooks minted it (campbooks-web, campbooks-native, campbooks-cli, cb_\u2026, dcr_\u2026, app_\u2026); none for any other client (one known by its metadata document has a URL for an id)"
+    description: "An app acting on its own behalf (client credentials)."

@@ -326,8 +326,12 @@ mod tests {
 
     #[test]
     fn the_kernels_first_party_ids_are_the_issuers() {
-        use crate::domain::clients::{NATIVE_CLIENT_ID, WEB_CLIENT_ID};
-        assert_eq!(FIRST_PARTY_CLIENT_IDS, [WEB_CLIENT_ID, NATIVE_CLIENT_ID]);
+        use crate::domain::clients::{CLI_CLIENT_ID, NATIVE_CLIENT_ID, WEB_CLIENT_ID};
+        assert_eq!(
+            FIRST_PARTY_CLIENT_IDS,
+            [WEB_CLIENT_ID, NATIVE_CLIENT_ID, CLI_CLIENT_ID]
+        );
+        assert_eq!(client_kind_of(CLI_CLIENT_ID), ClientKind::FirstParty);
         assert_eq!(client_kind_of(WEB_CLIENT_ID), ClientKind::FirstParty);
         assert_eq!(client_kind_of(NATIVE_CLIENT_ID), ClientKind::FirstParty);
     }

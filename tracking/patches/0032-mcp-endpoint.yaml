@@ -10,7 +10,7 @@
 # `cargo run -p campbooks-tracking-plan -- apply tracking/patches/0032-mcp-endpoint.yaml`.
 changelog:
   - date: "2026-11-30"
-    plan_version: 32
+    plan_version: 33
     change: "MCP endpoint (campbooks-cloud#426): the actor type agent, an AI agent calling through the MCP server for a person; the events of the operations agents may call list it."
     pr: "#742"
 

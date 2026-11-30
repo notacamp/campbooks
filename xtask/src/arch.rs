@@ -27,6 +27,9 @@ pub enum Kind {
     /// `crates/tracking-plan`: repository tooling CI runs without building
     /// the server (the tracking plan, ADR 0020).
     Tooling,
+    /// `crates/cli`: the `campbooks` command line, an API client that
+    /// depends on no workspace crate (it reads the API through HTTP only).
+    Cli,
     /// Anywhere else — not allowed until the rules know about it.
     Unknown,
 }
@@ -43,6 +46,7 @@ impl Kind {
             ["crates", "modules", name] => Self::Module((*name).to_owned()),
             ["xtask"] => Self::Xtask,
             ["crates", "tracking-plan"] => Self::Tooling,
+            ["crates", "cli"] => Self::Cli,
             _ => Self::Unknown,
         }
     }
@@ -57,6 +61,7 @@ impl fmt::Display for Kind {
             Self::Module(name) => write!(f, "module `{name}`"),
             Self::Xtask => f.write_str("xtask"),
             Self::Tooling => f.write_str("tooling"),
+            Self::Cli => f.write_str("cli"),
             Self::Unknown => f.write_str("unclassified crate"),
         }
     }
@@ -124,7 +129,7 @@ pub fn check_dependencies(crates: &[Crate], allow: &[Allow]) -> Vec<String> {
             violations.push(format!(
                 "`{}` lives at `{}`, which is not a known crate location \
                  (crates/kernel, crates/ai, crates/server, crates/modules/<name>, xtask, \
-                 crates/tracking-plan)",
+                 crates/tracking-plan, crates/cli)",
                 krate.name, krate.path
             ));
             continue;
@@ -158,6 +163,9 @@ fn edge_violation(from: &Kind, to: &Kind, allow: &[Allow]) -> Option<&'static st
     if *to == Kind::Tooling && *from != Kind::Xtask {
         return Some("only xtask may depend on the tooling crates");
     }
+    if *to == Kind::Cli {
+        return Some("nothing depends on the command line");
+    }
     match (from, to) {
         (Kind::Kernel, _) => Some("the kernel depends on no workspace crate"),
         (Kind::Ai, Kind::Kernel) => None,
@@ -178,6 +186,10 @@ fn edge_violation(from: &Kind, to: &Kind, allow: &[Allow]) -> Option<&'static st
         (Kind::Tooling, _) => Some(
             "the tooling crates depend on no workspace crate, so CI runs them without \
              building the server",
+        ),
+        (Kind::Cli, _) => Some(
+            "the command line is an API client: it depends on no workspace crate and reads \
+             the API over HTTP only",
         ),
         (Kind::Unknown, _) => Some("unclassified crate"),
     }
@@ -1797,6 +1809,7 @@ mod tests {
         );
         assert_eq!(Kind::from_path("xtask"), Kind::Xtask);
         assert_eq!(Kind::from_path("crates/tracking-plan"), Kind::Tooling);
+        assert_eq!(Kind::from_path("crates/cli"), Kind::Cli);
         assert_eq!(Kind::from_path("crates/utils"), Kind::Unknown);
     }
 

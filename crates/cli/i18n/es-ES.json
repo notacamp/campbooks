@@ -1,0 +1,69 @@
+{
+  "errors": {
+    "not_signed_in": "No has iniciado sesión. Ejecuta `campbooks login`.",
+    "sign_in_ended": "Tu sesión en {{host}} ha terminado. Ejecuta `campbooks login`.",
+    "network": "No se puede conectar con {{host}}. Comprueba tu conexión e inténtalo de nuevo.",
+    "not_an_instance": "{{host}} no parece una instancia de Campbooks.",
+    "instance_refused": "{{host}} ha respondido con un error ({{status}}).",
+    "bad_instance": "\"{{value}}\" no es una dirección de instancia válida. Usa una dirección https://.",
+    "denied": "Se canceló el inicio de sesión en el navegador.",
+    "timeout": "No se completó el inicio de sesión en 5 minutos. Ejecuta `campbooks login` para intentarlo de nuevo.",
+    "login_failed": "El inicio de sesión no se completó ({{reason}}).",
+    "credentials_readable": "{{path}} puede ser leído por otras personas de este ordenador. Ejecuta `chmod 600 {{path}}` e inténtalo de nuevo.",
+    "credentials_failed": "No se pudo leer ni guardar el inicio de sesión en este ordenador ({{reason}}).",
+    "config_failed": "No se pudo leer ni guardar el archivo de ajustes {{path}}.",
+    "no_workspace": "No hay ningún espacio de trabajo seleccionado. Ejecuta `campbooks workspaces use <id o nombre>`.",
+    "unknown_workspace": "Ningún espacio de trabajo coincide con \"{{selector}}\". Ejecuta `campbooks workspaces` para ver los tuyos.",
+    "ambiguous_workspace": "Más de un espacio de trabajo se llama \"{{selector}}\". Usa mejor su id.",
+    "bad_path": "La ruta debe empezar por /api/. Se rechazan las direcciones completas para que tu inicio de sesión se quede en tu instancia.",
+    "bad_method": "\"{{method}}\" no es un método admitido. Usa GET, POST, PUT, PATCH o DELETE.",
+    "bad_field": "\"{{field}}\" no está escrito como clave=valor.",
+    "bad_json": "El valor después de := en \"{{field}}\" no es JSON válido.",
+    "input_conflict": "Usa --input o -f, no ambos.",
+    "input_read": "No se pudo leer el cuerpo de {{source}}.",
+    "input_json": "El cuerpo no es JSON válido.",
+    "get_with_input": "Una petición GET no puede llevar cuerpo. Usa -f para los parámetros de consulta.",
+    "api_status": "{{status}} {{title}}: {{detail}} ({{code}})",
+    "api_status_plain": "La instancia respondió {{status}}.",
+    "too_large": "La respuesta era demasiado grande para leerla.",
+    "internal": "Algo ha salido mal en este ordenador ({{reason}}).",
+    "usage_hint": "Ejecuta `campbooks --help` para ver cómo usarlo."
+  },
+  "login": {
+    "opening": "Abriendo el navegador para iniciar sesión en {{host}}…",
+    "open_url": "Abre esta dirección en un navegador para iniciar sesión:",
+    "waiting": "Esperando a que termines en el navegador…",
+    "done": "Has iniciado sesión en {{host}} como {{account}}.",
+    "workspace": "Espacio de trabajo: {{workspace}}.",
+    "workspace_several": "Tienes más de un espacio de trabajo. Cambia con `campbooks workspaces use`.",
+    "workspace_none": "Todavía no tienes ningún espacio de trabajo."
+  },
+  "page": {
+    "signed_in_title": "Has iniciado sesión",
+    "signed_in_text": "Puedes cerrar esta pestaña y volver al terminal.",
+    "cancelled_title": "Inicio de sesión cancelado",
+    "cancelled_text": "No se guardó nada. Puedes cerrar esta pestaña.",
+    "failed_title": "El inicio de sesión no funcionó",
+    "failed_text": "Vuelve al terminal para ver qué ha pasado e inténtalo de nuevo.",
+    "not_found_title": "No encontrado",
+    "not_found_text": "No hay nada en esta dirección."
+  },
+  "logout": {
+    "done": "Has cerrado sesión en {{host}}.",
+    "not_signed_in": "No habías iniciado sesión en {{host}}.",
+    "revoke_failed": "Has cerrado sesión en este ordenador, pero {{host}} no pudo terminarla por su parte. Puedes quitar \"Campbooks CLI\" en las aplicaciones conectadas de la aplicación.",
+    "token_env": "CAMPBOOKS_TOKEN está definida. No se guarda nada en este ordenador."
+  },
+  "whoami": {
+    "instance": "Instancia",
+    "account": "Cuenta",
+    "scopes": "Acceso",
+    "workspace": "Espacio de trabajo",
+    "no_workspace": "ninguno seleccionado",
+    "token_env": "El token de acceso viene de CAMPBOOKS_TOKEN."
+  },
+  "workspaces": {
+    "empty": "Todavía no perteneces a ningún espacio de trabajo.",
+    "now": "Ahora usas el espacio de trabajo \"{{name}}\"."
+  }
+}
