@@ -334,7 +334,7 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
         .get(&format!("/bff/api/v1/w/{home}/tasks/{task_id}"))
         .await;
     assert_eq!(seen.status, StatusCode::OK, "{}", seen.body);
-    assert_eq!(seen.json()["state"], "not_needed");
+    assert_eq!(seen.json()["task"]["state"], "not_needed", "{}", seen.body);
     step("tools/call tasks_not_needed -> the task is not needed (Ana sees it so)");
 
     // Another workspace's record: 404, as if it did not exist.
