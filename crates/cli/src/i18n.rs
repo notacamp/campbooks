@@ -147,13 +147,12 @@ fn substitute(template: &str, args: &[(&str, &str)]) -> String {
             return out;
         };
         let name = after[..end].trim();
-        match args.iter().find(|(known, _)| *known == name) {
-            Some((_, value)) => out.push_str(value),
-            None => {
-                out.push_str("{{");
-                out.push_str(&after[..end]);
-                out.push_str("}}");
-            }
+        if let Some((_, value)) = args.iter().find(|(known, _)| *known == name) {
+            out.push_str(value);
+        } else {
+            out.push_str("{{");
+            out.push_str(&after[..end]);
+            out.push_str("}}");
         }
         rest = &after[end + 2..];
     }
