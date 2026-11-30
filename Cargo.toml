@@ -7,6 +7,7 @@ members = [
     "crates/ai",
     "crates/server",
     "crates/tracking-plan",
+    "crates/cli",
     "crates/modules/*",
     "xtask",
 ]

@@ -256,10 +256,16 @@ async fn the_cli_is_asked_every_time_over_loopback_and_holds_no_account_scope(db
         let (asks, _) = Kit::authorize_url(CLI_CLIENT_ID, LOOPBACK, scope);
         let refused = kit.get(&asks).await;
         assert!(
-            refused.location().starts_with("http://127.0.0.1:53124/callback"),
+            refused
+                .location()
+                .starts_with("http://127.0.0.1:53124/callback"),
             "{scope}: {refused:?}"
         );
-        assert_eq!(refused.location_query()["error"], "invalid_scope", "{scope}");
+        assert_eq!(
+            refused.location_query()["error"],
+            "invalid_scope",
+            "{scope}"
+        );
     }
 
     // It never registers an `https` redirect or the native custom scheme:

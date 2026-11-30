@@ -1,0 +1,69 @@
+{
+  "errors": {
+    "not_signed_in": "Vous n'êtes pas connecté. Lancez `campbooks login`.",
+    "sign_in_ended": "Votre connexion à {{host}} est terminée. Lancez `campbooks login`.",
+    "network": "Impossible de joindre {{host}}. Vérifiez votre connexion et réessayez.",
+    "not_an_instance": "{{host}} ne ressemble pas à une instance Campbooks.",
+    "instance_refused": "{{host}} a répondu par une erreur ({{status}}).",
+    "bad_instance": "\"{{value}}\" n'est pas une adresse d'instance valide. Utilisez une adresse https://.",
+    "denied": "La connexion a été annulée dans le navigateur.",
+    "timeout": "Personne n'a terminé la connexion en 5 minutes. Lancez `campbooks login` pour réessayer.",
+    "login_failed": "La connexion n'a pas abouti ({{reason}}).",
+    "credentials_readable": "{{path}} peut être lu par d'autres personnes sur cet ordinateur. Lancez `chmod 600 {{path}}` puis réessayez.",
+    "credentials_failed": "Impossible de lire ou d'enregistrer la connexion sur cet ordinateur ({{reason}}).",
+    "config_failed": "Impossible de lire ou d'enregistrer le fichier de réglages {{path}}.",
+    "no_workspace": "Aucun espace de travail n'est sélectionné. Lancez `campbooks workspaces use <id ou nom>`.",
+    "unknown_workspace": "Aucun espace de travail ne correspond à \"{{selector}}\". Lancez `campbooks workspaces` pour voir les vôtres.",
+    "ambiguous_workspace": "Plusieurs espaces de travail s'appellent \"{{selector}}\". Utilisez plutôt son id.",
+    "bad_path": "Le chemin doit commencer par /api/. Les adresses complètes sont refusées pour que votre connexion reste sur votre instance.",
+    "bad_method": "\"{{method}}\" n'est pas une méthode prise en charge. Utilisez GET, POST, PUT, PATCH ou DELETE.",
+    "bad_field": "\"{{field}}\" n'est pas écrit sous la forme clé=valeur.",
+    "bad_json": "La valeur après := dans \"{{field}}\" n'est pas du JSON valide.",
+    "input_conflict": "Utilisez --input ou -f, pas les deux.",
+    "input_read": "Impossible de lire le corps depuis {{source}}.",
+    "input_json": "Le corps n'est pas du JSON valide.",
+    "get_with_input": "Une requête GET ne peut pas avoir de corps. Utilisez -f pour les paramètres de requête.",
+    "api_status": "{{status}} {{title}} : {{detail}} ({{code}})",
+    "api_status_plain": "L'instance a répondu {{status}}.",
+    "too_large": "La réponse était trop volumineuse pour être lue.",
+    "internal": "Un problème est survenu sur cet ordinateur ({{reason}}).",
+    "usage_hint": "Lancez `campbooks --help` pour voir comment l'utiliser."
+  },
+  "login": {
+    "opening": "Ouverture du navigateur pour vous connecter à {{host}}…",
+    "open_url": "Ouvrez cette adresse dans un navigateur pour vous connecter :",
+    "waiting": "En attente de la fin de la connexion dans le navigateur…",
+    "done": "Connecté à {{host}} en tant que {{account}}.",
+    "workspace": "Espace de travail : {{workspace}}.",
+    "workspace_several": "Vous avez plusieurs espaces de travail. Changez avec `campbooks workspaces use`.",
+    "workspace_none": "Vous n'avez pas encore d'espace de travail."
+  },
+  "page": {
+    "signed_in_title": "Vous êtes connecté",
+    "signed_in_text": "Vous pouvez fermer cet onglet et retourner au terminal.",
+    "cancelled_title": "Connexion annulée",
+    "cancelled_text": "Rien n'a été enregistré. Vous pouvez fermer cet onglet.",
+    "failed_title": "La connexion n'a pas fonctionné",
+    "failed_text": "Retournez au terminal pour voir ce qui s'est passé, puis réessayez.",
+    "not_found_title": "Introuvable",
+    "not_found_text": "Il n'y a rien à cette adresse."
+  },
+  "logout": {
+    "done": "Déconnecté de {{host}}.",
+    "not_signed_in": "Vous n'étiez pas connecté à {{host}}.",
+    "revoke_failed": "Déconnecté sur cet ordinateur, mais {{host}} n'a pas pu mettre fin à la connexion de son côté. Vous pouvez retirer \"Campbooks CLI\" dans les applications connectées de l'application.",
+    "token_env": "CAMPBOOKS_TOKEN est définie. Rien n'est enregistré sur cet ordinateur."
+  },
+  "whoami": {
+    "instance": "Instance",
+    "account": "Compte",
+    "scopes": "Accès",
+    "workspace": "Espace de travail",
+    "no_workspace": "aucun sélectionné",
+    "token_env": "Le jeton d'accès vient de CAMPBOOKS_TOKEN."
+  },
+  "workspaces": {
+    "empty": "Vous n'appartenez encore à aucun espace de travail.",
+    "now": "Vous utilisez maintenant l'espace de travail \"{{name}}\"."
+  }
+}

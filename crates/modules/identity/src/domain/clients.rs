@@ -365,11 +365,7 @@ impl Clients {
     /// The first-party clients of the instance at `origin`; the web client's
     /// secret is `web_secret`. `catalogue` is the API's scope catalogue: the
     /// terminal client may ask for the scopes of it a third party may hold.
-    pub fn first_party(
-        origin: &str,
-        web_secret: SecretString,
-        catalogue: &[ScopeInfo],
-    ) -> Self {
+    pub fn first_party(origin: &str, web_secret: SecretString, catalogue: &[ScopeInfo]) -> Self {
         let code = vec!["authorization_code".to_owned(), "refresh_token".to_owned()];
         Self {
             dynamic: false,
