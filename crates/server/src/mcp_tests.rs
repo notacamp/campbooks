@@ -351,13 +351,12 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
     step("tasks_get of Work's task -> isError 404; a workspace_id argument -> refused");
 
     // Drafts: the agent discards its own, never Ana's.
-    let ana: Uuid = sqlx::query_scalar(
-        "SELECT user_id FROM workspaces.members WHERE workspace_id = $1::uuid",
-    )
-    .bind(&home)
-    .fetch_one(&db)
-    .await
-    .unwrap();
+    let ana: Uuid =
+        sqlx::query_scalar("SELECT user_id FROM workspaces.members WHERE workspace_id = $1::uuid")
+            .bind(&home)
+            .fetch_one(&db)
+            .await
+            .unwrap();
     let inbox = campbooks_conversations::dev::create_inbox(
         &campbooks_kernel::testing::state(db.clone()),
         home.parse().unwrap(),
@@ -376,8 +375,14 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
         )
         .await;
     assert_eq!(drafted["isError"], false, "{drafted}");
-    assert_eq!(drafted["_meta"]["campbooks/undo"], "conversations_delete_draft");
-    let draft = drafted["structuredContent"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        drafted["_meta"]["campbooks/undo"],
+        "conversations_delete_draft"
+    );
+    let draft = drafted["structuredContent"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let discarded = agent
         .call("conversations_delete_draft", json!({ "draft_id": draft }))
         .await;
@@ -396,12 +401,17 @@ async fn an_agent_allowed_in_one_workspace_calls_its_tools_over_mcp(db: PgPool) 
         .await;
     assert_eq!(refused["isError"], true, "{refused}");
     let said = text_of(&refused);
-    assert!(said.contains("409") && said.contains("draft_not_the_agents"), "{said}");
+    assert!(
+        said.contains("409") && said.contains("draft_not_the_agents"),
+        "{said}"
+    );
     let kept = browser
         .get(&format!("/bff/api/v1/w/{home}/drafts/{anas}"))
         .await;
     assert_eq!(kept.status, StatusCode::OK, "{}", kept.body);
-    step("conversations_create_draft then _delete_draft -> discarded; on Ana's draft -> isError 409 draft_not_the_agents, kept");
+    step(
+        "conversations_create_draft then _delete_draft -> discarded; on Ana's draft -> isError 409 draft_not_the_agents, kept",
+    );
 
     // A tool its scopes do not allow, or none at all: invalid params.
     for tool in [
