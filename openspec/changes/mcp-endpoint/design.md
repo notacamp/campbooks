@@ -42,7 +42,10 @@ read tolerantly, never stopping the server):
 - `origin`: the issuer's public origin.
 
 Without the issuer, `/mcp` is not mounted and falls to the 404 or the web
-client. It runs inside the server's usual stack (tracking context, request
+client. Like the providers' webhooks (`/hooks/*`), `/mcp` is not in the
+OpenAPI document: it is no operation of the catalogue (nothing can invoke
+it) and its protocol is MCP's; what it serves are the catalogue's own
+operations. It runs inside the server's usual stack (tracking context, request
 id, metrics, localized problems, the 30 s time limit, which a JSON answer
 fits).
 
