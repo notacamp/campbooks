@@ -208,7 +208,7 @@
       "change": "MCP endpoint (campbooks-cloud#426): the actor type agent, an AI agent calling through the MCP server for a person; the events of the operations agents may call list it.",
       "date": "2026-11-30",
       "plan_version": 32,
-      "pr": ""
+      "pr": "#742"
     }
   ],
   "coverage": [
