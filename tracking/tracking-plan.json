@@ -192,6 +192,12 @@
       "date": "2026-10-31",
       "plan_version": 29,
       "pr": "#715"
+    },
+    {
+      "change": "MCP protected resource (campbooks-cloud#426): Coverage for identity.protected_resource_metadata_mcp, a public read that tracks nothing.",
+      "date": "2026-11-30",
+      "plan_version": 31,
+      "pr": "#740"
     }
   ],
   "coverage": [
@@ -1605,6 +1611,12 @@
       "exemption": "",
       "kind": "operation",
       "name": "identity.finish_sign_in"
+    },
+    {
+      "events": [],
+      "exemption": "a public read of the MCP server's protected-resource metadata; it changes nothing",
+      "kind": "operation",
+      "name": "identity.protected_resource_metadata_mcp"
     },
     {
       "events": [
@@ -25592,8 +25604,8 @@
     }
   ],
   "generated_by": "campbooks-tracking-plan",
-  "plan_date": "2026-10-31",
-  "plan_version": 29,
+  "plan_date": "2026-11-30",
+  "plan_version": 31,
   "properties": [
     {
       "classification": "operational",

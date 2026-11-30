@@ -124,6 +124,44 @@
         }
       }
     },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "The MCP server's protected-resource metadata (RFC 9728), at the path RFC\n9728 §3.1 derives from its resource identifier, `<origin>/mcp`. Its\ntokens are for it alone: the API refuses them, and it refuses the API's.",
+        "operationId": "identity.protected_resource_metadata_mcp",
+        "responses": {
+          "200": {
+            "description": "The MCP server's metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another identity provider serves this instance."
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-campbooks": {
+          "access": {
+            "action": "read",
+            "resource": "identity.discovery"
+          },
+          "assistant": false,
+          "automation": false,
+          "mutates": false,
+          "records": [],
+          "risk": "low"
+        }
+      }
+    },
     "/.well-known/openid-configuration": {
       "get": {
         "tags": [
