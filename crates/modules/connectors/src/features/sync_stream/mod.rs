@@ -31,6 +31,7 @@
 //! shortest interval.
 
 mod calendar;
+pub mod history;
 mod notion;
 mod notion_table;
 
@@ -468,6 +469,7 @@ impl SyncStream {
             backfill_days: self.deps.config.gmail.backfill_days,
             max_message_bytes: self.deps.config.gmail.max_message_bytes,
             run_budget_bytes: self.deps.config.gmail.run_budget_bytes,
+            history: false,
         };
         let mut page = match reader.read().await {
             Ok(page) => page,
@@ -611,6 +613,7 @@ impl SyncStream {
             now,
             config,
             labels: labels.as_ref(),
+            history: false,
         };
         let mut page = match reader.read().await {
             Ok(page) => page,
@@ -2292,6 +2295,7 @@ pub(crate) async fn read_page(
         backfill_days: deps.config.gmail.backfill_days,
         max_message_bytes: deps.config.gmail.max_message_bytes,
         run_budget_bytes: deps.config.gmail.run_budget_bytes,
+        history: false,
     };
     let page = reader.read().await.unwrap();
     page.changes

@@ -257,6 +257,10 @@ impl Pass {
         if !model.trusted() {
             return Ok(Passed::NotTrusted);
         }
+        // Mail read from the mailbox's history is never sent to a model.
+        if historical(ctx.state(), workspace, message).await? {
+            return Ok(Passed::Done);
+        }
         let questions = triage_questions();
         // The answers a checked model must have given for the message to
         // count as answered: all but the tolerant ones (the kind of dated
@@ -492,6 +496,12 @@ impl EventConsumer for DecideMessage {
             .workspace
             .parse()
             .map_err(|_| JobError::fatal("message_received names an invalid workspace"))?;
+        // Mail read from the mailbox's history (campbooks-cloud#433) is
+        // stored and searchable, nothing more: no model pass, and no
+        // structured read that would put its dates on the calendar.
+        if historical(ctx.state(), workspace, facts.message).await? {
+            return Ok(());
+        }
         if self.0.model.is_some() {
             self.0
                 .run(ctx, workspace, facts.message, Answered::Any)
@@ -699,6 +709,23 @@ async fn load(
         sent_at: row.sent_at,
         envelope,
     }))
+}
+
+/// Whether `message` was read from its mailbox's history (stored
+/// `historical`: never analysed, extracted from or raised as a need).
+async fn historical(
+    state: &campbooks_kernel::AppState,
+    workspace: WorkspaceId,
+    message: MessageId,
+) -> Result<bool, JobError> {
+    let mut tx = state.db.begin_for(workspace).await?;
+    let historical: Option<bool> =
+        sqlx::query_scalar("SELECT historical FROM conversations.messages WHERE id = $1")
+            .bind(message)
+            .fetch_optional(&mut *tx)
+            .await?;
+    tx.commit().await?;
+    Ok(historical == Some(true))
 }
 
 /// Whether `message` is gone.
@@ -1716,5 +1743,154 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(versions, [Some("checked:ctx3".to_owned())]);
+    }
+
+    /// The recorded batch `name`, read by the inbox's history import.
+    async fn ingest_history(
+        kit: &Kit,
+        workspace: WorkspaceId,
+        inbox: crate::model::InboxId,
+        name: &str,
+    ) {
+        let mut recorded: Value = serde_json::from_str(&crate::testkit::fixture(name)).unwrap();
+        recorded["history"] = json!(true);
+        let batch = crate::dev::record(&kit.state, workspace, inbox, &recorded)
+            .await
+            .unwrap();
+        crate::dev::submit(&kit.state, workspace, &batch)
+            .await
+            .unwrap();
+        kit.run_jobs().await;
+    }
+
+    #[sqlx::test(migrations = "../../../migrations")]
+    async fn history_mail_is_stored_and_never_sent_to_a_model_or_raised(db: PgPool) {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(laya_answers()))
+            .expect(0)
+            .mount(&server)
+            .await;
+        // A window that would take the fixtures (sent in October 2026): the
+        // only thing keeping the model out is that the mail is history.
+        let kit = kit_with_model(db.clone(), &server, 100_000).await;
+        let workspace = WorkspaceId::new();
+        let inbox = kit.inbox(workspace, "sam@example.com", &[]).await;
+        ingest_history(&kit, workspace, inbox, "en").await;
+
+        let (stored, historical): (i64, i64) = sqlx::query_as(
+            "SELECT count(*), count(*) FILTER (WHERE historical) FROM conversations.messages",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert!(stored > 0, "the history is stored");
+        assert_eq!(
+            historical, stored,
+            "every message of the import is historical"
+        );
+        let model: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM conversations.decisions WHERE source = 'model'",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(model, 0, "no model pass");
+        let (needs, reads): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM conversations.needs),
+                    (SELECT count(*) FROM conversations.message_reads)",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!((needs, reads), (0, 0), "no need, no read");
+        assert!(
+            kit.events("conversations.need_changed").await.is_empty(),
+            "nothing for attention or Home"
+        );
+        assert!(
+            kit.events("conversations.member_replied").await.is_empty(),
+            "no \"Done?\" asked of the history"
+        );
+        // Still announced for search, and never mirrored to the provider.
+        assert!(
+            !kit.events("conversations.message_received")
+                .await
+                .is_empty()
+        );
+        let mirrored: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM conversations.messages WHERE mirrors_stream")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(mirrored, 0);
+        // A replay of the decide consumer (as a deploy would) asks nothing.
+        kit.state
+            .events
+            .replay(
+                &kit.state.db,
+                "conversations.decide_message",
+                campbooks_kernel::events::ReplayFrom::Beginning,
+            )
+            .await
+            .unwrap();
+        kit.run_jobs().await;
+    }
+
+    #[sqlx::test(migrations = "../../../migrations")]
+    async fn the_same_mail_arriving_live_is_sent_to_the_model(db: PgPool) {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(laya_answers()))
+            .expect(1..)
+            .mount(&server)
+            .await;
+        let kit = kit_with_model(db.clone(), &server, 100_000).await;
+        let workspace = WorkspaceId::new();
+        let inbox = kit.inbox(workspace, "sam@example.com", &[]).await;
+        kit.ingest(workspace, inbox, "en").await;
+        let model: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM conversations.decisions WHERE source = 'model'",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert!(model > 0, "the control: live mail is asked");
+    }
+
+    #[sqlx::test(migrations = "../../../migrations")]
+    async fn a_need_is_never_raised_on_a_historical_message_even_when_recent(db: PgPool) {
+        let kit = Kit::new(db.clone()).await;
+        let workspace = WorkspaceId::new();
+        let inbox = kit.inbox(workspace, "sam@example.com", &[]).await;
+        ingest_history(&kit, workspace, inbox, "en").await;
+        // Refreshing by hand (a wake, a backfill) with a window that takes
+        // the mail changes nothing.
+        let conversations: Vec<String> =
+            sqlx::query_scalar("SELECT id::text FROM conversations.conversations")
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        for conversation in conversations {
+            let mut tx = kit.state.db.begin_for(workspace).await.unwrap();
+            crate::domain::needs::refresh(
+                &mut tx,
+                &kit.state.events,
+                &workspace.to_string(),
+                conversation.parse().unwrap(),
+                &crate::domain::needs::NeedSettings::new(
+                    36_500,
+                    &crate::domain::policy::Policy::baseline(),
+                ),
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+        let needs: i64 = sqlx::query_scalar("SELECT count(*) FROM conversations.needs")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(needs, 0);
     }
 }

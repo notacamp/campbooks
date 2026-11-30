@@ -71,6 +71,8 @@ struct Inner {
     store: Arc<dyn ObjectStore>,
     db: PgPool,
     backend: &'static str,
+    /// The directory of the `fs` backend.
+    root: Option<std::path::PathBuf>,
     max_bytes: u64,
     grace: Duration,
 }
@@ -98,7 +100,13 @@ impl BlobStore {
             BlobBackend::Fs => (Arc::new(local(config)?), "fs"),
             BlobBackend::S3 => (Arc::new(s3(&config.s3)?), "s3"),
         };
-        Ok(Self::with_store(store, backend, config, db))
+        let mut blobs = Self::with_store(store, backend, config, db);
+        if matches!(config.backend, BlobBackend::Fs)
+            && let Some(inner) = blobs.inner.as_mut().and_then(Arc::get_mut)
+        {
+            inner.root = Some(config.path.clone());
+        }
+        Ok(blobs)
     }
 
     /// An in-memory store, for tests: nothing survives the process.
@@ -123,6 +131,7 @@ impl BlobStore {
                 store,
                 db,
                 backend,
+                root: None,
                 max_bytes: config.max_object_bytes,
                 grace: Duration::from_secs(config.sweep_grace_hours.saturating_mul(3_600)),
             })),
@@ -133,6 +142,13 @@ impl BlobStore {
     /// configured.
     pub fn backend(&self) -> Option<&'static str> {
         self.inner.as_ref().map(|inner| inner.backend)
+    }
+
+    /// The directory the blobs are kept in, when they are on local disk (the
+    /// `fs` backend): what a free-space check looks at. `None` for a bucket,
+    /// or when not configured.
+    pub fn local_root(&self) -> Option<&std::path::Path> {
+        self.inner.as_ref().and_then(|inner| inner.root.as_deref())
     }
 
     fn inner(&self) -> Result<&Inner, BlobError> {

@@ -38,7 +38,16 @@
     "checking": "Checking your address…",
     "unverified": "We couldn't verify this address: sending stays off",
     "retry": "Try again",
-    "retryLabel": "Check {{address}} again"
+    "retryLabel": "Check {{address}} again",
+    "history": {
+      "pending": "Older mail comes next",
+      "reading": "Reading older mail…",
+      "progress_one": "Reading older mail… {{formatted}} message so far, back to {{date}}",
+      "progress_other": "Reading older mail… {{formatted}} messages so far, back to {{date}}",
+      "paused": "Older mail is paused: the disk is nearly full. It goes on by itself once there is room.",
+      "done": "All older mail is here, back to {{date}}",
+      "none": "There is no older mail to read"
+    }
   },
   "health": {
     "ok": "Syncing",

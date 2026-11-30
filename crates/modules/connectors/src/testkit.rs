@@ -1994,11 +1994,16 @@ fn gmail_api(mailbox: &Mailbox, path: &str, query: &HashMap<String, String>) -> 
         ),
         "labels" => labels_list(mailbox),
         "messages" => {
-            let after = query
-                .get("q")
-                .and_then(|q| q.strip_prefix("after:"))
-                .and_then(|s| s.parse::<i64>().ok())
-                .unwrap_or(0);
+            // `after:<epoch>` and `before:<epoch>` terms, in any order.
+            let term = |name: &str| {
+                query.get("q").and_then(|q| {
+                    q.split_whitespace()
+                        .find_map(|t| t.strip_prefix(name))
+                        .and_then(|s| s.parse::<i64>().ok())
+                })
+            };
+            let after = term("after:").unwrap_or(0);
+            let before = term("before:").unwrap_or(i64::MAX);
             let max: usize = query
                 .get("maxResults")
                 .and_then(|m| m.parse().ok())
@@ -2013,7 +2018,9 @@ fn gmail_api(mailbox: &Mailbox, path: &str, query: &HashMap<String, String>) -> 
                 .values()
                 .filter(|m| match wanted {
                     Some(id) => has_message_id(&m.raw, id),
-                    None => m.internal_date.timestamp() > after,
+                    None => {
+                        m.internal_date.timestamp() > after && m.internal_date.timestamp() < before
+                    }
                 })
                 .collect();
             listed.sort_by(|a, b| b.internal_date.cmp(&a.internal_date).then(b.id.cmp(&a.id)));

@@ -28224,6 +28224,60 @@
         "format": "uuid",
         "description": "HistoryId (UUIDv7)"
       },
+      "HistoryView": {
+        "type": "object",
+        "description": "The import of one stream, as the API shows it.",
+        "required": [
+          "state",
+          "messages_read"
+        ],
+        "properties": {
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it finished."
+          },
+          "messages_read": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Messages of the history stored so far."
+          },
+          "oldest_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest message stored so far was received: how far back the\nimport has got."
+          },
+          "paused_for": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PausedFor",
+                "description": "Why it waits, when `paused`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the import started reading."
+          },
+          "state": {
+            "$ref": "#/components/schemas/State",
+            "description": "Where it is."
+          }
+        }
+      },
       "Hit": {
         "type": "object",
         "description": "One result: a record the caller may open, with what a list row shows.",
@@ -31034,6 +31088,13 @@
           "app_password",
           "account_password",
           "unknown"
+        ]
+      },
+      "PausedFor": {
+        "type": "string",
+        "description": "Why a paused import waits.",
+        "enum": [
+          "low_disk"
         ]
       },
       "PausedReason": {
@@ -34995,6 +35056,16 @@
           }
         }
       },
+      "State": {
+        "type": "string",
+        "description": "Where the import is.",
+        "enum": [
+          "pending",
+          "running",
+          "paused",
+          "done"
+        ]
+      },
       "StatusGroup": {
         "type": "string",
         "description": "Where a status option sits in the flow.",
@@ -35139,6 +35210,17 @@
               "null"
             ],
             "description": "Why this stream does not work, when its connection is otherwise fine\n(`calendar_api_not_enabled`: the calendar API is not enabled for this\nserver's Google project; `provider_errors`)."
+          },
+          "history": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HistoryView",
+                "description": "Where the import of the mailbox's older mail is (`messages`): shown\nwhile it reads, waits or has just finished, and left out when the\ninstance does not read history\n(`CAMPBOOKS_CONNECTORS__HISTORY__ENABLED`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "inbox_id": {
             "oneOf": [

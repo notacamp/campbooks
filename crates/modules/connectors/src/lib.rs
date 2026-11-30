@@ -145,7 +145,15 @@ pub fn module(deps: Deps) -> Module {
             deps.clone(),
         ))
         .consumer(features::queue_send::QueueSend)
-        .schedule::<features::dispatch_due::DispatchDue>(features::dispatch_due::EVERY)
+        .handler(features::sync_stream::history::ReadHistory::new(
+            deps.clone(),
+        ))
+        .schedule_with(
+            features::dispatch_due::DispatchDue {
+                history: deps.config.history.settings().enabled,
+            },
+            features::dispatch_due::EVERY,
+        )
         .rekey::<features::retag_bindings::RetagBindings>()
         .consumer(features::member_left::RevokeDepartedGrants::new(
             deps.clone(),

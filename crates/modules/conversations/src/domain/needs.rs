@@ -1429,6 +1429,13 @@ struct Candidate {
     withdrawn: bool,
 }
 
+/// A conversation's newest message that may raise a need.
+#[derive(sqlx::FromRow)]
+struct Newest {
+    id: MessageId,
+    sent_at: DateTime<Utc>,
+}
+
 /// The need conversation `id` has now, before settling.
 async fn candidate(
     tx: &mut Transaction<'_, Postgres>,
@@ -1436,13 +1443,14 @@ async fn candidate(
     row: Option<&Row>,
     settings: &NeedSettings,
 ) -> Result<Candidate> {
-    let newest = sqlx::query!(
-        r#"SELECT id AS "id: MessageId", sent_at FROM conversations.messages
-            WHERE conversation_id = $1 AND direction = 'inbound'
-              AND NOT in_spam AND NOT in_trash
-            ORDER BY sent_at DESC, id DESC LIMIT 1"#,
-        id as ConversationId,
+    // Mail read from the mailbox's history raises nothing (campbooks-cloud#433).
+    let newest: Option<Newest> = sqlx::query_as(
+        "SELECT id, sent_at FROM conversations.messages
+          WHERE conversation_id = $1 AND direction = 'inbound'
+            AND NOT in_spam AND NOT in_trash AND NOT historical
+          ORDER BY sent_at DESC, id DESC LIMIT 1",
     )
+    .bind(id)
     .fetch_optional(&mut **tx)
     .await?;
 

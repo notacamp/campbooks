@@ -158,7 +158,15 @@ async fn request(
     .bind(message)
     .fetch_one(&mut **tx)
     .await?;
-    if !settings.summaries || !settings.dated.enabled || kept {
+    // Mail read from the mailbox's history is never sent to a model, even
+    // when a member opens it (campbooks-cloud#433).
+    let historical: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM conversations.messages WHERE id = $1 AND historical)",
+    )
+    .bind(message)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !settings.summaries || !settings.dated.enabled || kept || historical {
         return Ok(Outcome::Unavailable);
     }
     let answers = needs::answers(tx, message).await?;

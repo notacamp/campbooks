@@ -115,6 +115,9 @@ pub async fn record(
     if let Some(backfill) = recorded.get("backfill") {
         batch["backfill"] = backfill.clone();
     }
+    if let Some(history) = recorded.get("history") {
+        batch["history"] = history.clone();
+    }
     serde_json::from_value(batch).map_err(|e| bad(&crate::domain::redact::json(&e)))
 }
 

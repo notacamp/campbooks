@@ -33,10 +33,12 @@ import {
 import type { MailboxConsent, WayInFate } from "../../consent";
 import { followIn } from "../../follow";
 import { ConnectMailbox, StepUp } from "../ConnectMailbox/ConnectMailbox";
+import { HistoryLine } from "../HistoryLine/HistoryLine";
 import {
   firstChoice,
   healthTone,
   knownMailProvider,
+  mailboxHistory,
   stepChoice,
   type MailboxResult,
 } from "../../model";
@@ -430,6 +432,9 @@ function MailboxRow({
       ? t("row.byAnother")
       : t("row.by", { name: grantorName });
   const reconnect = connection.health === "needs_reauth" && mine;
+  // Its older mail is read while it is otherwise fine: nothing to say about
+  // it while the mailbox needs its member.
+  const history = connection.health === "needs_reauth" ? undefined : mailboxHistory(connection);
 
   const health = (() => {
     switch (connection.health) {
@@ -494,6 +499,7 @@ function MailboxRow({
       }
     >
       <StatusText tone={healthTone(connection.health)}>{health}</StatusText>
+      {history === undefined ? null : <HistoryLine history={history} />}
       {connection.provider === "imap" && !connection.address_verified ? (
         <AddressCheckLine workspaceId={workspaceId} connection={connection} mine={mine} />
       ) : null}

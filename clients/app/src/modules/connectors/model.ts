@@ -165,3 +165,13 @@ export function lastCheckedAt(connection: {
     .filter((time): time is string => typeof time === "string");
   return times.toSorted((a, b) => new Date(b).getTime() - new Date(a).getTime())[0];
 }
+
+/** The older mail's import of a mailbox: the one its mail stream says (none for a provider that does not read it yet). */
+export type MailboxHistory = NonNullable<NonNullable<Connection["streams"][number]["history"]>>;
+
+export function mailboxHistory(connection: Connection): MailboxHistory | undefined {
+  return (
+    connection.streams.find((stream) => stream.capability === "messages" && stream.history != null)
+      ?.history ?? undefined
+  );
+}

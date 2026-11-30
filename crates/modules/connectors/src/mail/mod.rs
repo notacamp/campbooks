@@ -150,6 +150,25 @@ impl Receiver {
     }
 }
 
+/// What one run of a mailbox's history import read (campbooks-cloud#433):
+/// older mail the stream did not hold, stored and indexed like any other,
+/// and where the import got.
+#[derive(Debug, Clone, Default)]
+pub struct HistoryPage {
+    /// The messages of the page, oldest first.
+    pub changes: Vec<crate::contract::MessageChange>,
+    /// The index rows of what was stored.
+    pub index: Vec<IndexOp>,
+    /// A fresh Gmail `labels.list`, to replace the cached label names.
+    pub labels: Option<Vec<crate::google::LabelInfo>>,
+    /// The adapter's position after the page (opaque elsewhere).
+    pub position: serde_json::Value,
+    /// Every older message is stored. A page cut short (a byte budget, a
+    /// run's download limit) leaves its position as it was and is not done:
+    /// the next page is the rest of it, what was stored being held by then.
+    pub done: bool,
+}
+
 /// A fetched message, as [`store_message`] stores it.
 #[derive(Debug, Clone)]
 pub struct Fetched {
@@ -179,10 +198,30 @@ pub async fn store_message(
     fetched: Fetched,
     generation: i32,
 ) -> Result<(NormalizedMessage, IndexOp), ReadError> {
+    store_message_as(store, workspace, fetched, generation, false).await
+}
+
+/// [`store_message`]; for a message of a mailbox's history (`history`) the
+/// raw bytes are not kept (campbooks-cloud#433): everything the app shows
+/// is in the bodies and the attachments, and the raw message holds each
+/// attachment a second time (encoded, a third larger), which is most of its
+/// size for the mail that has any.
+pub async fn store_message_as(
+    store: &BlobStore,
+    workspace: &str,
+    fetched: Fetched,
+    generation: i32,
+    history: bool,
+) -> Result<(NormalizedMessage, IndexOp), ReadError> {
     let parsed = parse::parse(&fetched.raw, fetched.receiver);
     let mut blobs = Vec::new();
-    let raw_blob = store.put(workspace, fetched.raw, "message/rfc822").await?;
-    blobs.push(raw_blob.clone());
+    let raw_blob = if history {
+        None
+    } else {
+        let blob = store.put(workspace, fetched.raw, "message/rfc822").await?;
+        blobs.push(blob.clone());
+        Some(blob)
+    };
     let text = match parsed.text {
         Some(text) => {
             let blob = store
@@ -232,7 +271,7 @@ pub async fn store_message(
         sent_at: parsed.sent_at.unwrap_or(fetched.internal_date),
         direction: flags.direction,
         headers: parsed.headers,
-        raw: Some(raw_blob),
+        raw: raw_blob,
         text,
         html,
         attachments,

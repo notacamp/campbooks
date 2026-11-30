@@ -144,6 +144,7 @@ impl Deps {
     ) -> Result<Self, String> {
         let settings = ConnectorsConfig::from_figment(figment)?;
         settings.zoho.warn_unusable();
+        settings.history.warn_unusable();
         let mut deps = Self {
             imap: Arc::new(Imap::new(settings.imap.clone())),
             config: Arc::new(settings),

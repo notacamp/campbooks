@@ -199,6 +199,10 @@ path = "crates/modules/connectors/src/domain/schedule.rs"
 reason = "The one-minute dispatcher leases due streams across workspaces (`connectors.sync_due` maintenance policies: ids and times, read and lease only) and enqueues each stream's run in its workspace."
 
 [[access.maintenance_scope]]
+path = "crates/modules/connectors/src/domain/history.rs"
+reason = "The history import's dispatcher (campbooks-cloud#433), like the stream dispatcher: it leases the imports that are due across workspaces (`connectors.history_imports` maintenance policies: ids and times, read and lease only) and enqueues each import's run in its stream's workspace, below live sync."
+
+[[access.maintenance_scope]]
 path = "crates/modules/connectors/src/features/imap_idle/lease.rs"
 reason = "IMAP push with IDLE (campbooks-cloud#318): each process's pool claims, renews, releases and gives up IDLE leases across workspaces, and a sync run counts its host's live IDLE sessions (`connectors.imap_idle_leases` maintenance policies: ids, keyed digests, a flag and times, read and update only; a trigger lets the scope change only holders and times). Everything a session does with a connection (its password, its stream's runs, a refusal) happens in that connection's workspace."
 

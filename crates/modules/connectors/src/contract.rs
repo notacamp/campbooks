@@ -26,6 +26,11 @@ pub struct MessageChangeBatch {
     /// provider.
     #[serde(default, skip_serializing_if = "is_false")]
     pub backfill: bool,
+    /// Read by the stream's history import: mail received before the
+    /// stream's live window. Stored and searchable, never analysed (a
+    /// history batch is also a `backfill` one: never mirrored).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub history: bool,
     /// Applied in this order.
     pub changes: Vec<MessageChange>,
 }
@@ -37,6 +42,7 @@ impl MessageChangeBatch {
             version: 1,
             inbox,
             backfill: false,
+            history: false,
             changes,
         }
     }

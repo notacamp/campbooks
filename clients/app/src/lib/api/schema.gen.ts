@@ -5501,6 +5501,33 @@ export interface components {
          * @description HistoryId (UUIDv7)
          */
         HistoryId: string;
+        /** @description The import of one stream, as the API shows it. */
+        HistoryView: {
+            /**
+             * Format: date-time
+             * @description When it finished.
+             */
+            finished_at?: string | null;
+            /**
+             * Format: int64
+             * @description Messages of the history stored so far.
+             */
+            messages_read: number;
+            /**
+             * Format: date-time
+             * @description When the oldest message stored so far was received: how far back the
+             *     import has got.
+             */
+            oldest_at?: string | null;
+            paused_for?: components["schemas"]["PausedFor"] | null;
+            /**
+             * Format: date-time
+             * @description When the import started reading.
+             */
+            started_at?: string | null;
+            /** @description Where it is. */
+            state: components["schemas"]["State"];
+        };
         /** @description One result: a record the caller may open, with what a list row shows. */
         Hit: {
             /** @description Its container (an inbox). */
@@ -6818,6 +6845,11 @@ export interface components {
          * @enum {string}
          */
         PasswordKind: "app_password" | "account_password" | "unknown";
+        /**
+         * @description Why a paused import waits.
+         * @enum {string}
+         */
+        PausedFor: "low_disk";
         /**
          * @description Why a taught rule is paused: the one that would still hold once the
          *     most passing one clears.
@@ -8542,6 +8574,11 @@ export interface components {
             expires_at: string;
         };
         /**
+         * @description Where the import is.
+         * @enum {string}
+         */
+        State: "pending" | "running" | "paused" | "done";
+        /**
          * @description Where a status option sits in the flow.
          * @enum {string}
          */
@@ -8614,6 +8651,7 @@ export interface components {
              *     server's Google project; `provider_errors`).
              */
             health_reason?: string | null;
+            history?: components["schemas"]["HistoryView"] | null;
             inbox_id?: components["schemas"]["InboxId"] | null;
             /**
              * Format: date-time

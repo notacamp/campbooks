@@ -12,7 +12,7 @@ use futures_util::{StreamExt as _, stream::FuturesOrdered};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{Cursor, FETCH_CONCURRENCY, LIST_PAGE, MAX_CHANGED, Page, normalize};
+use super::{Cursor, FETCH_CONCURRENCY, LIST_PAGE, MAX_CHANGED, Page, Position, normalize};
 use crate::{
     contract::{Direction, MessageChange, NormalizedMessage},
     domain::{
@@ -21,7 +21,7 @@ use crate::{
         outbound,
     },
     google::{Gmail, LabelInfo, MessageMeta, MessageRaw, RawFetch},
-    mail::{self, Fetched, IndexOp, ReadError, apply_flags},
+    mail::{self, Fetched, HistoryPage, IndexOp, ReadError, apply_flags},
     provider::ProviderError,
 };
 
@@ -49,6 +49,9 @@ pub struct Reader<'a> {
     pub max_message_bytes: u64,
     /// No download starts once a run has fetched this many bytes.
     pub run_budget_bytes: u64,
+    /// The messages stored are the mailbox's history: their raw bytes are
+    /// not kept (campbooks-cloud#433).
+    pub history: bool,
 }
 
 /// An indexed message.
@@ -134,6 +137,72 @@ impl Reader<'_> {
         }
         page.cursor = cursor;
         Ok(page)
+    }
+
+    /// One page of the mailbox's history (campbooks-cloud#433): the mail
+    /// received before `edge` (and after `floor`, when the import is
+    /// limited), newest first, a page of [`LIST_PAGE`] ids from `position`.
+    /// What the stream holds is skipped; the rest is stored (without its raw
+    /// bytes) and returned oldest first, so a reply meets its parent.
+    ///
+    /// A page token Gmail no longer knows starts the listing again: what
+    /// was stored is indexed and skipped, so it only costs the listing.
+    pub async fn read_history(
+        &self,
+        position: &Position,
+        edge: DateTime<Utc>,
+        floor: Option<DateTime<Utc>>,
+    ) -> Result<HistoryPage, ReadError> {
+        let query = floor.map_or_else(
+            || format!("before:{}", edge.timestamp()),
+            |floor| format!("before:{} after:{}", edge.timestamp(), floor.timestamp()),
+        );
+        let listed = match self
+            .gmail
+            .list(&query, position.page_token.as_deref(), LIST_PAGE)
+            .await
+        {
+            Ok(listed) => listed,
+            Err(ProviderError::NotFound) if position.page_token.is_some() => {
+                return Ok(HistoryPage {
+                    position: Position::default().value(),
+                    ..HistoryPage::default()
+                });
+            }
+            Err(other) => return Err(other.into()),
+        };
+        let ids: Vec<String> = listed.messages.iter().map(|m| m.id.clone()).collect();
+        let indexed = self.indexed(&ids).await?;
+        let oversized = self.oversized(&ids).await?;
+        let fetch: Vec<String> = ids
+            .iter()
+            .rev()
+            .filter(|id| !indexed.contains_key(*id) && !oversized.contains(*id))
+            .cloned()
+            .collect();
+        let mut names = self.label_names().await?;
+        let mut labels = None;
+        let mut changes = Vec::new();
+        let mut index = Vec::new();
+        let complete = self
+            .fetch_new(&fetch, 0, &mut names, &mut labels, &mut changes, &mut index)
+            .await?;
+        Ok(HistoryPage {
+            changes,
+            index,
+            labels,
+            // Over the byte budget: the same page again next run (what was
+            // stored is indexed and skipped then).
+            position: if complete {
+                Position {
+                    page_token: listed.next_page_token.clone(),
+                }
+                .value()
+            } else {
+                position.value()
+            },
+            done: complete && listed.next_page_token.is_none(),
+        })
     }
 
     /// One run of history from the cursor.
@@ -429,11 +498,12 @@ impl Reader<'_> {
         user_labels: &HashMap<String, String>,
         generation: i32,
     ) -> Result<(NormalizedMessage, IndexOp), ReadError> {
-        mail::store_message(
+        mail::store_message_as(
             self.blobs,
             &self.workspace_key(),
             fetched(id, raw, user_labels, self.now),
             generation,
+            self.history,
         )
         .await
     }

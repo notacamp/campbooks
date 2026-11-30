@@ -12,6 +12,9 @@ import {
 
 export type Connection = Schema<"ConnectionView">;
 
+/** How often a list with older mail being read is read again, in milliseconds. */
+const HISTORY_POLL = 10_000;
+
 /** Connections to Notion are pages, not mail: they have their own card and hook. */
 const isMailbox = (connection: Connection) => connection.provider !== "notion";
 const isNotion = (connection: Connection) => connection.provider === "notion";
@@ -27,11 +30,18 @@ function connectionsQuery(workspaceId: string) {
           signal,
         }),
       ).connections,
-    // While a mailbox's address is being checked, its row follows it.
-    refetchInterval: (query) =>
-      query.state.data?.some((connection) => connection.address_check === "checking") === true
-        ? 5000
-        : false,
+    // While a mailbox's address is being checked, its row follows it; so
+    // does the reading of its older mail, slower: it takes hours.
+    refetchInterval: (query) => {
+      const connections = query.state.data;
+      if (connections?.some((connection) => connection.address_check === "checking") === true) {
+        return 5000;
+      }
+      const reading = connections?.some((connection) =>
+        connection.streams.some((stream) => stream.history?.state === "running"),
+      );
+      return reading === true ? HISTORY_POLL : false;
+    },
   });
 }
 

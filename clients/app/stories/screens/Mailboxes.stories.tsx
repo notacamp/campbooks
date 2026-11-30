@@ -19,6 +19,7 @@ import {
   ZOHO_WAY_IN,
   YAHOO_DISCOVERY,
 } from "../../test/demo/identity";
+import type { Schema } from "~/lib/api";
 import { ANA, DUARTE, HOUSEHOLD, SESSION, SOFIA } from "../../test/demo/workspaces";
 
 import { mockFetch, saveThemeFromGlobals, type MockRoute } from "./mock-fetch";
@@ -283,6 +284,124 @@ export const YourSignature: Story = {
     editor.chain().focus().insertContent(" · Lisbon").run();
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(await within(document.body).findByText("Signature saved")).toBeVisible();
+  },
+};
+
+/** A mail stream as the server shows it, with the import of its older mail. */
+function withHistory(
+  history: Schema<"HistoryView"> | null,
+  connection: Schema<"ConnectionView"> = CONNECTION,
+): Schema<"ConnectionView"> {
+  return {
+    ...connection,
+    streams: [
+      {
+        capability: "messages",
+        inbox_id: null,
+        address: connection.address,
+        phase: "incremental",
+        health_reason: null,
+        paused: false,
+        last_synced_at: "2026-11-30T09:00:00Z",
+        last_change_at: "2026-11-30T09:00:00Z",
+        next_sync_at: "2026-11-30T09:05:00Z",
+        history,
+      },
+    ],
+  };
+}
+
+const READING: Schema<"HistoryView"> = {
+  state: "running",
+  paused_for: null,
+  messages_read: 18_450,
+  oldest_at: "2022-03-14T10:00:00Z",
+  started_at: "2026-11-30T08:00:00Z",
+  finished_at: null,
+};
+
+/**
+ * The older mail being read, as it advances: each time the list is read again
+ * the import has stored more, further back, until it is done.
+ */
+function readingOlderMail() {
+  let reads = 0;
+  const steps = [
+    { messages_read: 1200, oldest_at: "2026-02-03T10:00:00Z" },
+    { messages_read: 5800, oldest_at: "2025-06-17T10:00:00Z" },
+    { messages_read: 11_300, oldest_at: "2023-09-30T10:00:00Z" },
+    { messages_read: 18_450, oldest_at: "2022-03-14T10:00:00Z" },
+  ];
+  return (): { body: unknown } => {
+    const step = steps[Math.min(reads, steps.length - 1)] ?? READING;
+    const done = reads > steps.length;
+    reads += 1;
+    return {
+      body: {
+        connections: [
+          withHistory({
+            ...READING,
+            ...step,
+            state: done ? "done" : "running",
+            finished_at: done ? "2026-11-30T14:00:00Z" : null,
+          }),
+        ],
+      },
+    };
+  };
+}
+
+/** The older mail being read: how many, and how far back. */
+export const ReadingOlderMail: Story = {
+  args: { path: PAGE, api: signedIn({ connections: [withHistory(READING)] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText("Reading older mail… 18,450 messages so far, back to March 2022"),
+    ).toBeVisible();
+  },
+};
+
+/** The same, advancing on its own (for the recording: no play). */
+export const ReadingOlderMailAdvancing: Story = {
+  args: { path: PAGE, api: signedIn({ list: readingOlderMail() }) },
+};
+
+/** Paused: the disk is nearly full. It goes on by itself. */
+export const OlderMailPaused: Story = {
+  args: {
+    path: PAGE,
+    api: signedIn({
+      connections: [
+        withHistory({ ...READING, state: "paused", paused_for: "low_disk" }),
+        withHistory(null, ZOHO_CONNECTION),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/^Older mail is paused/u)).toBeVisible();
+  },
+};
+
+/** Done: all of it is here. */
+export const OlderMailRead: Story = {
+  args: {
+    path: PAGE,
+    api: signedIn({
+      connections: [
+        withHistory({
+          ...READING,
+          state: "done",
+          finished_at: "2026-11-30T14:00:00Z",
+        }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText("All older mail is here, back to March 2022"),
+    ).toBeVisible();
   },
 };
 
