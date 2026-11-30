@@ -5,10 +5,12 @@
 //! `client_secret_post`; public clients send only `client_id` and rely on
 //! PKCE. Only a workspace's own confidential client may use
 //! `client_credentials`; its token is bound to its workspace. Every token is
-//! for the API's resource (RFC 8707: another `resource` is
-//! `invalid_target`). Responses are `no-store`; errors are RFC 6749 §5.2
-//! JSON. Nothing a client sends is logged. Requests from the network count
-//! against a per-address limit.
+//! for the API's resource or the MCP server's (RFC 8707: another `resource`
+//! is `invalid_target`); a code or refresh token stays for the resource it
+//! was authorized for, and naming the other one is `invalid_target` too.
+//! Responses are `no-store`; errors are RFC 6749 §5.2 JSON. Nothing a
+//! client sends is logged. Requests from the network count against a
+//! per-address limit.
 
 use std::time::Duration;
 
@@ -61,7 +63,9 @@ pub struct TokenForm {
     /// Space-separated scopes (`client_credentials`: at most what the
     /// client was given; missing means all of them).
     pub scope: Option<String>,
-    /// The resource the token is for (RFC 8707): the API's resource URI.
+    /// The resource the token is for (RFC 8707): the API's or the MCP
+    /// server's resource URI. A code or refresh token is for the resource it
+    /// was authorized for: naming another is `invalid_target`.
     pub resource: Option<String>,
 }
 
@@ -196,7 +200,11 @@ pub async fn token(
     }
     let now = issuer.now();
     if form.grant_type.as_deref() == Some("client_credentials") {
-        return client_credentials(&ctx, issuer, &client, form.scope.as_deref(), now).await;
+        // Checked by `refuse_early`: the API's, the MCP server's, or none
+        // (the API's).
+        let resource = form.resource.as_deref().unwrap_or(&issuer.resource);
+        return client_credentials(&ctx, issuer, &client, form.scope.as_deref(), resource, now)
+            .await;
     }
     let mut tx = ctx.state.db.begin().await?;
     let (grant, refresh_token, nonce, family, code) = match form.grant_type.as_deref() {
@@ -218,6 +226,11 @@ pub async fn token(
             .await?
             {
                 Ok(redeemed) => {
+                    if names_another_resource(&form, &redeemed.grant) {
+                        // Nothing is spent: the code stays as it was.
+                        tx.rollback().await?;
+                        return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_target"));
+                    }
                     let refresh = if has_scope(&redeemed.grant, OFFLINE_ACCESS)
                         && client.may_use("refresh_token")
                     {
@@ -239,6 +252,11 @@ pub async fn token(
                 return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_request"));
             };
             match tokens::rotate(&mut tx, token, &client, &issuer.resource, now).await? {
+                Ok((grant, ..)) if names_another_resource(&form, &grant) => {
+                    // Nothing is rotated: the refresh token stays as it was.
+                    tx.rollback().await?;
+                    return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_target"));
+                }
                 Ok((grant, next, family)) => (grant, Some(next), None, Some(family), false),
                 Err(refusal) => return refused(&ctx, tx, &client, refusal).await,
             }
@@ -350,6 +368,7 @@ async fn respond(
                     scope_count: i64::try_from(grant.scope.split_whitespace().count())
                         .unwrap_or(i64::MAX),
                     workspace_bound: grant.workspace.is_some(),
+                    resource: Some(issuer.tracked_resource(&grant.resource)),
                 },
             )
             .await?;
@@ -386,8 +405,18 @@ async fn respond(
     Ok(no_store(Json(body).into_response()))
 }
 
+/// RFC 8707 §2.2: whether the request names a resource other than the one
+/// `grant` was authorized for. A token for one resource never becomes a
+/// token for the other.
+fn names_another_resource(form: &TokenForm, grant: &Grant) -> bool {
+    form.resource
+        .as_deref()
+        .is_some_and(|resource| resource != grant.resource)
+}
+
 /// `unauthorized_client` for a grant type the client may not use, and
-/// `invalid_target` for a resource other than the API's.
+/// `invalid_target` for a resource other than the API's and the MCP
+/// server's.
 fn refuse_early(issuer: &Issuer, client: &Client, form: &TokenForm) -> Option<Response> {
     if let Some(grant_type) = form.grant_type.as_deref()
         && matches!(
@@ -400,18 +429,20 @@ fn refuse_early(issuer: &Issuer, client: &Client, form: &TokenForm) -> Option<Re
     }
     form.resource
         .as_deref()
-        .is_some_and(|resource| resource != issuer.resource)
+        .is_some_and(|resource| !issuer.accepts_resource(resource))
         .then(|| oauth_error(StatusCode::BAD_REQUEST, "invalid_target"))
 }
 
 /// RFC 6749 §4.4: a workspace's own confidential client, acting on its own
-/// behalf in its workspace, for at most the scopes it was given. No refresh
-/// token, no ID token.
+/// behalf in its workspace, for at most the scopes it was given, for
+/// `resource` (the API's or the MCP server's). No refresh token, no ID
+/// token.
 async fn client_credentials(
     ctx: &Ctx,
     issuer: &Issuer,
     client: &Client,
     requested: Option<&str>,
+    resource: &str,
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<Response> {
     let (Kind::Workspace, Some(workspace), true) =
@@ -444,6 +475,11 @@ async fn client_credentials(
         }
     };
     let scope = scope.join(" ");
+    // Already within what a third party may hold; checked again so a token
+    // for the MCP server can never carry more, whatever changes above.
+    if !issuer.resource_may_carry(resource, &scope) {
+        return Ok(oauth_error(StatusCode::BAD_REQUEST, "invalid_scope"));
+    }
     clients::touch(&ctx.state.db, &client.id, now).await?;
     let signer = issuer.keys.signer(&ctx.state.db).await?;
     let access_token = tokens::client_access_token(
@@ -452,7 +488,7 @@ async fn client_credentials(
         &client.id,
         &scope,
         workspace,
-        &issuer.resource,
+        resource,
         now,
     )?;
     let body = TokenResponse {

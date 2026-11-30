@@ -194,9 +194,15 @@
       "pr": "#715"
     },
     {
+      "change": "MCP protected resource (campbooks-cloud#426): Coverage for identity.protected_resource_metadata_mcp, a public read that tracks nothing; identity.tokens_issued gains an optional resource (identity.token_resource: api or mcp).",
+      "date": "2026-11-30",
+      "plan_version": 31,
+      "pr": "#741"
+    },
+    {
       "change": "The terminal client (campbooks-cloud#427): campbooks-cli joins every client-id pattern and the client actor's description; no new event.",
       "date": "2026-11-30",
-      "plan_version": 30,
+      "plan_version": 32,
       "pr": "#739"
     }
   ],
@@ -1611,6 +1617,12 @@
       "exemption": "",
       "kind": "operation",
       "name": "identity.finish_sign_in"
+    },
+    {
+      "events": [],
+      "exemption": "a public read of the MCP server's protected-resource metadata; it changes nothing",
+      "kind": "operation",
+      "name": "identity.protected_resource_metadata_mcp"
     },
     {
       "events": [
@@ -4130,6 +4142,16 @@
       "description": "A provider round trip (Google, Microsoft, Zoho).",
       "enum": "identity.sign_in_method",
       "value": "provider"
+    },
+    {
+      "description": "The API (<origin>/api).",
+      "enum": "identity.token_resource",
+      "value": "api"
+    },
+    {
+      "description": "The MCP server (<origin>/mcp).",
+      "enum": "identity.token_resource",
+      "value": "mcp"
     },
     {
       "description": "The mailbox hand-over of the round trip that added it failed, so it was taken back.",
@@ -15654,6 +15676,15 @@
             "type": "boolean",
             "x-classification": "operational"
           },
+          "resource": {
+            "description": "Which resource the tokens are for (absent on events from before the MCP server's resource).",
+            "enum": [
+              "api",
+              "mcp"
+            ],
+            "type": "string",
+            "x-classification": "operational"
+          },
           "scope_count": {
             "description": "How many scopes were granted (never their names).",
             "type": "integer",
@@ -25599,7 +25630,7 @@
   ],
   "generated_by": "campbooks-tracking-plan",
   "plan_date": "2026-11-30",
-  "plan_version": 30,
+  "plan_version": 32,
   "properties": [
     {
       "classification": "operational",
@@ -28420,6 +28451,19 @@
       "property": "refresh_token_issued",
       "required": true,
       "type": "bool",
+      "version": 1
+    },
+    {
+      "classification": "operational",
+      "description": "Which resource the tokens are for (absent on events from before the MCP server's resource).",
+      "event": "identity.tokens_issued",
+      "example": "",
+      "list": false,
+      "of": "identity.token_resource",
+      "pattern": "",
+      "property": "resource",
+      "required": false,
+      "type": "enum",
       "version": 1
     },
     {

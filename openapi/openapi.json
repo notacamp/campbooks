@@ -124,6 +124,44 @@
         }
       }
     },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "summary": "The MCP server's protected-resource metadata (RFC 9728), at the path RFC\n9728 §3.1 derives from its resource identifier, `<origin>/mcp`. Its\ntokens are for it alone: the API refuses them, and it refuses the API's.",
+        "operationId": "identity.protected_resource_metadata_mcp",
+        "responses": {
+          "200": {
+            "description": "The MCP server's metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another identity provider serves this instance."
+          }
+        },
+        "security": [
+          {}
+        ],
+        "x-campbooks": {
+          "access": {
+            "action": "read",
+            "resource": "identity.discovery"
+          },
+          "assistant": false,
+          "automation": false,
+          "mutates": false,
+          "records": [],
+          "risk": "low"
+        }
+      }
+    },
     "/.well-known/openid-configuration": {
       "get": {
         "tags": [
@@ -22995,7 +23033,7 @@
           {
             "name": "resource",
             "in": "query",
-            "description": "The resource the token is for (RFC 8707): the API's resource URI.",
+            "description": "The resource the token is for (RFC 8707): the API's or the MCP\nserver's resource URI; the API's when absent.",
             "required": false,
             "schema": {
               "type": "string"
@@ -36105,7 +36143,7 @@
               "string",
               "null"
             ],
-            "description": "The resource the token is for (RFC 8707): the API's resource URI."
+            "description": "The resource the token is for (RFC 8707): the API's or the MCP\nserver's resource URI. A code or refresh token is for the resource it\nwas authorized for: naming another is `invalid_target`."
           },
           "scope": {
             "type": [

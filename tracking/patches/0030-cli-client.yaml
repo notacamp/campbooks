@@ -7,7 +7,7 @@
 # `cargo run -p campbooks-tracking-plan -- apply tracking/patches/0030-cli-client.yaml`.
 changelog:
   - date: "2026-11-30"
-    plan_version: 30
+    plan_version: 32
     change: "The terminal client (campbooks-cloud#427): campbooks-cli joins every client-id pattern and the client actor's description; no new event."
     pr: "#739"
 

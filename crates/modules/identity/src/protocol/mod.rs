@@ -102,6 +102,33 @@ impl Issuer {
         self.clock.now()
     }
 
+    /// Whether `resource` names a resource this issuer mints tokens for (RFC
+    /// 8707): the API's or the MCP server's, compared exactly.
+    pub fn accepts_resource(&self, resource: &str) -> bool {
+        resource == self.resource || resource == self.mcp_resource
+    }
+
+    /// Whether a token for `resource` may carry every scope of `scope`
+    /// (space-separated). The API's may carry whatever the client may hold;
+    /// the MCP server's only what a third party may hold (the OIDC scopes
+    /// too), never `identity:*`, `workspaces:write`, `workspaces:admin` or
+    /// `admin:access`, whoever the client is.
+    pub fn resource_may_carry(&self, resource: &str, scope: &str) -> bool {
+        resource != self.mcp_resource
+            || scope
+                .split_whitespace()
+                .all(crate::domain::clients::third_party_may_hold)
+    }
+
+    /// The tracking plan's name of `resource` (never its URL).
+    pub fn tracked_resource(&self, resource: &str) -> crate::tracking::TokenResource {
+        if resource == self.mcp_resource {
+            crate::tracking::TokenResource::Mcp
+        } else {
+            crate::tracking::TokenResource::Api
+        }
+    }
+
     /// The issuer session cookie the request carries.
     pub fn session_cookie(&self, headers: &HeaderMap) -> Option<String> {
         self.cookies.read(headers, crate::web::SESSION_COOKIE)
@@ -115,6 +142,7 @@ fn openapi_router() -> OpenApiRouter<Ctx> {
         .routes(routes!(discovery::jwks))
         .routes(routes!(discovery::protected_resource))
         .routes(routes!(discovery::protected_resource_root))
+        .routes(routes!(discovery::protected_resource_mcp))
         .routes(routes!(register::register))
         .routes(routes!(authorize::authorize))
         .routes(routes!(token::token))

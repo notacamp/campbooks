@@ -42,6 +42,9 @@ pub const WEB_CLIENT_SECRET_PURPOSE: &[u8] = b"campbooks identity client campboo
 /// The path of the API's resource identifier under the public origin.
 pub const API_RESOURCE_PATH: &str = "/api";
 
+/// The path of the MCP server's resource identifier under the public origin.
+pub const MCP_RESOURCE_PATH: &str = "/mcp";
+
 /// The module's dependencies. `Default` is inert: no issuer in this process
 /// (what the OpenAPI and events catalogues are built from).
 #[derive(Clone, Default)]
@@ -75,8 +78,13 @@ pub struct Issuer {
     /// `CAMPBOOKS_MICROSOFT__*`, `CAMPBOOKS_ZOHO__*`), in display order.
     pub upstreams: Vec<Upstream>,
     /// The API's resource identifier (RFC 8707, RFC 9728):
-    /// `<public origin>/api`, the `aud` of every access token.
+    /// `<public origin>/api`, the `aud` of an access token when a client
+    /// names no other resource.
     pub resource: String,
+    /// The MCP server's resource identifier (RFC 8707, RFC 9728):
+    /// `<public origin>/mcp`, the `aud` of a token a client asked for it.
+    /// A token for one resource is never accepted by the other.
+    pub mcp_resource: String,
     /// The API's scope catalogue: what first-party clients may ask for
     /// (third parties: all but `identity:*`).
     pub api_scopes: Vec<ScopeInfo>,
@@ -215,6 +223,7 @@ impl Deps {
         };
         let cipher = Cipher::new(&secret, SEALING_PURPOSE);
         let resource = format!("{url}{API_RESOURCE_PATH}");
+        let mcp_resource = format!("{url}{MCP_RESOURCE_PATH}");
         let mut clients = Clients::first_party(
             &url,
             derive_secret(&secret, WEB_CLIENT_SECRET_PURPOSE),
@@ -236,6 +245,7 @@ impl Deps {
             cipher,
             upstreams,
             resource,
+            mcp_resource,
             api_scopes: api_scopes.to_vec(),
             fetcher: Arc::new(Guarded),
             document_failures: Failures::default(),
