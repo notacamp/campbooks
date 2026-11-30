@@ -253,6 +253,7 @@ responses:
         .undo("conversations.unarchive")               // the inverse, itself an operation
         .automation()                                  // rules may call it
         .assistant()                                   // the assistant may call it
+        .mcp()                                         // AI agents may call it, over MCP
         .records(["conversations.thread"])))),         // the record types it touches
     responses(…),
 )]
@@ -267,13 +268,23 @@ offers; shortcuts and labels belong to the client, keyed by `operationId`.
 prefixed by the module whose router serves it (and unique), a complete
 `x-campbooks` block whose `records` are the module's own, explicit security,
 `mutates` matching the method (POST/PUT/PATCH/DELETE vs GET/HEAD), and an
-`undo` naming an existing mutating operation.
+`undo` naming an existing mutating operation. An operation that opts MCP in
+must also be low-risk, a `{workspace_id}` route answering JSON, never
+`secret_once`, never need `identity:*`, `workspaces:write`, `workspaces:admin`
+or `admin:access`, and, when it changes data, name an MCP undo or be the undo
+of one.
 
-**Calling an operation from inside.** Automation, the assistant and MCP run
-built-in behaviour with `kernel::operations::invoke(&state, Invocation)`:
-the `operationId`, the input (path parameters by name; the rest is the JSON
-body, or the query for operations without one), the principal it acts for,
-the caller kind and, for `{workspace_id}` routes, the workspace. The kernel
+**Calling an operation from inside.** Automation, the assistant and MCP
+agents run built-in behaviour with `kernel::operations::invoke(&state, Invocation)`:
+the `operationId`, the input (path parameters by name; with a JSON body, its
+declared query parameters go to the query and the rest is the body; without
+one, the rest is the query), the principal it acts for, the caller kind
+(`Caller::Automation`, `Assistant` or `Mcp`) and, for `{workspace_id}`
+routes, the workspace. A handler sees who invoked it
+(`Workspace::invoked_by`), so a step that must be the person's own click
+(sending mail, saying yes to a rule) refuses every invoked call; each kind
+has its own rate-limit bucket, and what it tracks names it as the actor
+(`assistant`, `automation`, `agent`), on behalf of the person. The kernel
 refuses operations that do not opt the caller in, unconfirmed high-risk
 calls, and mutating calls without an idempotency key; then it dispatches a
 request through the very router HTTP traffic reaches, with the principal
@@ -579,7 +590,26 @@ workspace the person picked (`workspace_id`) and may hold no `identity:*`
 scope nor `admin:access`. Access tokens name the API's resource URI, `<origin>/api`, as `aud`
 (RFC 8707); `/.well-known/oauth-protected-resource/api` describes it
 (RFC 9728), and the API's Bearer challenges point there, so an MCP agent that
-knows only the API's URL finds the issuer. Endpoints anyone can call are
+knows only the API's URL finds the issuer.
+
+**The MCP server** (`crates/modules/mcp`, campbooks-cloud#426) is a second
+resource of the same issuer, `<origin>/mcp`, with its own audience (a token
+for one resource is refused by the other) and metadata at
+`/.well-known/oauth-protected-resource/mcp`. It is MCP's Streamable HTTP
+transport, stateless and JSON only, hand-rolled: one JSON-RPC message per
+`POST /mcp`, no session, no event stream (`GET` is 405). Every POST carries
+a bearer token verified by the API's verifier (revocation included) for that
+audience, bound to the one workspace the person allowed the agent in (or a
+workspace's own client); an `Origin` other than the instance's is 403. Its
+tools are generated from the catalogue, one per operation opting MCP in
+(`tasks.create` is the tool `tasks_create`, its input schema the operation's
+path, query and body inputs as one object), and a token sees and calls only
+those its scopes allow. A call runs `invoke` as `Caller::Mcp` in the bound
+workspace: exactly the power of the same operation over the API, never a
+send, a delete or a membership change, and a change's result names the tool
+that takes it back. The module adds no operation and owns no schema; the
+server merges its router when the issuer runs, unless
+`CAMPBOOKS_MCP__ENABLED=off`. Endpoints anyone can call are
 rate-limited per client address through `kernel::rate_limit`, whose
 counters the runtime role reaches only through the kernel's
 `kernel.take_rate_limit` and `kernel.prune_rate_limits` functions.
