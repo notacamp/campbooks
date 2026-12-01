@@ -181,7 +181,7 @@ rustls-platform-verifier = "0.7.1"
 tokio-rustls = "0.26.6"
 # Email: MIME building of messages to send and parsing of raw messages
 # (connectors' email adapters).
-mail-builder = { version = "1.0.0", default-features = false }
+mail-builder = { version = "2.0.1", default-features = false }
 mail-parser = { version = "0.11.9", default-features = false }
 
 # Email: the dates a sender structured for machines (conversations, ADR 0021,
