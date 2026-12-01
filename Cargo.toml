@@ -131,7 +131,7 @@ secrecy = { version = "0.10.3", features = ["serde"] }
 lettre = { version = "0.11.23", default-features = false, features = ["smtp-transport", "hostname", "builder", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 # JWT access-token validation. aws-lc-rs is the crypto backend rustls already
 # uses; no PEM support needed (keys come from the IdP's JWKS).
-jsonwebtoken = { version = "11.1.0", default-features = false, features = ["aws_lc_rs"] }
+jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
 
 # Tooling (xtask)
