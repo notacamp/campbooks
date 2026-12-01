@@ -148,7 +148,7 @@ regex = "1.13.1"
 # cargo deny fails on it). Relax both to caret requirements after 2026-11-17.
 calamine = { version = "=0.38.0", default-features = false }
 rust_xlsxwriter = { version = "=0.102.0", default-features = false }
-serde-saphyr = { version = "1.3.0", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 
 # Email: sanitising untrusted HTML bodies before they reach the client's
 # sandboxed frame (conversations). html5ever-based allow-list cleaner.
