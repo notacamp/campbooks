@@ -142,11 +142,12 @@ regex = "1.13.1"
 # patches agents apply to it (serde-saphyr, a pure-Rust YAML parser).
 # Pinned: rust_xlsxwriter 0.100.0+ is the first to take zip 9, which fixes
 # RUSTSEC-2026-0367, -0368 and -0369 (zip 8's extraction; it never extracts
-# to disk, but cargo deny fails on the advisories). calamine 0.38.0 is newer
-# than the two-week rule because it fixes RUSTSEC-2026-0436 (a panic / OOM in
-# its OLE2 parser on a crafted .xls/.xlsb; we only read our own .xlsx, but
-# cargo deny fails on it). Relax both to caret requirements after 2026-11-17.
-calamine = { version = "=0.38.0", default-features = false }
+# to disk, but cargo deny fails on the advisories). calamine 0.39.0 is newer
+# than the two-week rule because it fixes RUSTSEC-2026-0628 (panics / OOM in
+# its .xls, .xlsb and .ods parsers on crafted files; we only read our own
+# .xlsx, but cargo deny fails on it); 0.38.0 fixed RUSTSEC-2026-0436 the same
+# way. Relax both to caret requirements after 2026-12-13.
+calamine = { version = "=0.39.0", default-features = false }
 rust_xlsxwriter = { version = "=0.102.0", default-features = false }
 serde-saphyr = { version = "1.3.0", default-features = false, features = ["deserialize"] }
 
@@ -214,7 +215,7 @@ ciborium = "0.2.2"
 # Pages: the block documents of the pages module (campbooks-cloud#363) are Yjs
 # documents merged on the server, so two people editing one page never
 # overwrite each other. Pinned; MIT, Rust only.
-yrs = "=0.28.0"
+yrs = "=0.28.2"
 
 # Tests
 wiremock = "0.6.5"
