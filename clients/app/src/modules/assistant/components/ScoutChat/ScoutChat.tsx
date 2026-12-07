@@ -368,17 +368,15 @@ export function ScoutChat({
 
   // The opening line and the questions to start from, by what it is about.
   const starters: { intro: string; questions: string[] } | undefined =
-    kind === "conversation"
-      ? head === undefined
-        ? undefined
-        : {
-            intro: t("chat.intro", { sender, subject: subjectLine }),
-            questions: [
-              t("chat.why"),
-              t("chat.happened"),
-              ...(firstName === "" ? [] : [t("chat.else", { name: firstName })]),
-            ],
-          }
+    kind === "conversation" && head !== undefined
+      ? {
+          intro: t("chat.intro", { sender, subject: subjectLine }),
+          questions: [
+            t("chat.why"),
+            t("chat.happened"),
+            ...(firstName === "" ? [] : [t("chat.else", { name: firstName })]),
+          ],
+        }
       : kind === "rule"
         ? { intro: t("chat.ruleIntro"), questions: [t("chat.ruleDoes"), t("chat.ruleChanged")] }
         : kind === "notice"

@@ -54,15 +54,16 @@ export function parseBlocks(markdown: string): Block[] {
   const item = (ordered: boolean, rest: string) => {
     flush();
     const todo = ordered ? null : TODO.exec(rest);
+    const isTodo = todo !== null;
     const entry = {
       text: todo?.[2] ?? rest.trim(),
       checked: todo?.[1] !== undefined && todo[1] !== " ",
     };
     const last = blocks.at(-1);
-    if (last?.kind === "list" && last.ordered === ordered && last.todo === (todo !== null)) {
+    if (last?.kind === "list" && last.ordered === ordered && last.todo === isTodo) {
       last.items.push(entry);
     } else {
-      blocks.push({ kind: "list", ordered, todo: todo !== null, items: [entry] });
+      blocks.push({ kind: "list", ordered, todo: isTodo, items: [entry] });
     }
   };
   let at = 0;
