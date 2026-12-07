@@ -356,7 +356,8 @@ async fn disallowed_or_mismatched_algorithms_are_invalid() {
     // HMAC with a guessable secret, under the real key's kid.
     let mut hs = Header::new(Algorithm::HS256);
     hs.kid = Some(kid.clone());
-    let hs = jsonwebtoken::encode(&hs, &claims, &EncodingKey::from_secret(b"secret")).unwrap();
+    let secret = EncodingKey::from_secret(b"secret").unwrap();
+    let hs = jsonwebtoken::encode(&hs, &claims, &secret).unwrap();
     call_with(&app, &hs).await.assert_invalid();
 
     // `alg: none`, and RS256 claimed for the Ed25519 key.
