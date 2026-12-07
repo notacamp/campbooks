@@ -434,10 +434,8 @@ function Sources({
               ? t("chat.noSubject")
               : summary.subject;
         const target =
-          source.type === "conversations.conversation"
-            ? summary === undefined
-              ? undefined
-              : `/w/${workspaceId}/inbox/${summary.stream}/${summary.id}`
+          source.type === "conversations.conversation" && summary !== undefined
+            ? `/w/${workspaceId}/inbox/${summary.stream}/${summary.id}`
             : source.type === "tasks.task"
               ? `/w/${workspaceId}/tasks/${source.id}`
               : source.type === "pages.page"
