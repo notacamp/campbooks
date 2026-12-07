@@ -34,3 +34,12 @@ peerDependencyRules:
     # stable compiler factory API, which TypeScript 6 keeps. TS 6 (not 7) is
     # pinned because typescript-eslint supports `<6.1`.
     openapi-typescript>typescript: "6"
+
+# Security overrides ------------------------------------------------------------
+# glob 13 (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c) arrives only through
+# @storybook/react-vite -> @joshwooding/vite-plugin-react-docgen-typescript@0.7,
+# which calls nothing but `globSync`; glob 14.0.6+ keeps that API and is patched
+# (and brings minimatch 11, GHSA-g3hv-75wg-m249). Dev-only (Storybook docgen).
+# Drop once Storybook moves to a docgen plugin without glob (0.8+ uses tinyglobby).
+overrides:
+  glob@<14.0.6: ^14.0.6
