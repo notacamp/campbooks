@@ -148,7 +148,7 @@ regex = "1.13.1"
 # .xlsx, but cargo deny fails on it); 0.38.0 fixed RUSTSEC-2026-0436 the same
 # way. Relax both to caret requirements after 2026-12-13.
 calamine = { version = "=0.39.0", default-features = false }
-rust_xlsxwriter = { version = "=0.102.0", default-features = false }
+rust_xlsxwriter = { version = "=0.105.0", default-features = false }
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 
 # Email: sanitising untrusted HTML bodies before they reach the client's
