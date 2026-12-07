@@ -17,6 +17,8 @@ mod cli;
 mod commands;
 mod config;
 mod ctx;
+mod dates;
+mod day;
 mod discovery;
 mod error;
 mod fsutil;
@@ -26,10 +28,14 @@ mod net;
 mod origin;
 mod output;
 mod pkce;
+mod read;
 mod secrets;
 mod session;
+mod table;
 mod workspaces;
 
+#[cfg(test)]
+mod day_tests;
 #[cfg(test)]
 mod flow_tests;
 #[cfg(test)]

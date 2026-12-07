@@ -27,7 +27,8 @@
     "api_status_plain": "L'instance a répondu {{status}}.",
     "too_large": "La réponse était trop volumineuse pour être lue.",
     "internal": "Un problème est survenu sur cet ordinateur ({{reason}}).",
-    "usage_hint": "Lancez `campbooks --help` pour voir comment l'utiliser."
+    "usage_hint": "Lancez `campbooks --help` pour voir comment l'utiliser.",
+    "bad_date": "« {{value}} » n’est pas un jour. Utilisez AAAA-MM-JJ, aujourd’hui ou demain."
   },
   "login": {
     "opening": "Ouverture du navigateur pour vous connecter à {{host}}…",
@@ -65,5 +66,128 @@
   "workspaces": {
     "empty": "Vous n'appartenez encore à aucun espace de travail.",
     "now": "Vous utilisez maintenant l'espace de travail \"{{name}}\"."
+  },
+  "date": {
+    "long": "{{weekday}} {{day}} {{month}}",
+    "short": "{{day}} {{month}}",
+    "today": "aujourd’hui",
+    "tomorrow": "demain",
+    "weekday": {
+      "0": "dimanche",
+      "1": "lundi",
+      "2": "mardi",
+      "3": "mercredi",
+      "4": "jeudi",
+      "5": "vendredi",
+      "6": "samedi"
+    },
+    "weekday_short": {
+      "0": "dim",
+      "1": "lun",
+      "2": "mar",
+      "3": "mer",
+      "4": "jeu",
+      "5": "ven",
+      "6": "sam"
+    },
+    "month": {
+      "1": "janvier",
+      "2": "février",
+      "3": "mars",
+      "4": "avril",
+      "5": "mai",
+      "6": "juin",
+      "7": "juillet",
+      "8": "août",
+      "9": "septembre",
+      "10": "octobre",
+      "11": "novembre",
+      "12": "décembre"
+    },
+    "month_short": {
+      "1": "janv.",
+      "2": "févr.",
+      "3": "mars",
+      "4": "avr.",
+      "5": "mai",
+      "6": "juin",
+      "7": "juil.",
+      "8": "août",
+      "9": "sept.",
+      "10": "oct.",
+      "11": "nov.",
+      "12": "déc."
+    }
+  },
+  "age": {
+    "now": "à l’instant",
+    "minutes": "{{count}} min",
+    "hours": "{{count}} h",
+    "days": "{{count}} j"
+  },
+  "bands": {
+    "now": "Maintenant",
+    "today": "Aujourd’hui",
+    "week": "Cette semaine",
+    "whenever": "Quand vous pourrez"
+  },
+  "reasons": {
+    "review": "À vérifier",
+    "reply": "À répondre",
+    "decide": "À décider",
+    "do": "À faire",
+    "pay": "À payer",
+    "nudge": "À relancer",
+    "worth_a_look": "À voir",
+    "waiting": "En attente"
+  },
+  "why": {
+    "warning": "Arnaque possible · vérifiez d’abord",
+    "overdue_one": "En retard · {{count}} jour",
+    "overdue_other": "En retard · {{count}} jours",
+    "dueToday": "Pour aujourd’hui",
+    "dueTomorrow": "Pour demain",
+    "eventToday": "Événement aujourd’hui",
+    "eventTomorrow": "Événement demain",
+    "plannedToday": "Vous l’avez prévu pour aujourd’hui",
+    "nudgeDue": "La réponse de {{name}} était attendue {{date}}",
+    "nudgeDueNoName": "Une réponse était attendue {{date}}",
+    "nudgeDueToday": "La réponse de {{name}} était attendue aujourd’hui",
+    "nudgeDueTodayNoName": "Une réponse était attendue aujourd’hui",
+    "waited_one": "{{name}} attend depuis {{count}} jour",
+    "waited_other": "{{name}} attend depuis {{count}} jours",
+    "waitedNoName_one": "En attente depuis {{count}} jour",
+    "waitedNoName_other": "En attente depuis {{count}} jours",
+    "dueOn": "Pour le {{date}}",
+    "eventOn": "Événement le {{date}}",
+    "waitingAnswer": "{{name}} attend votre réponse",
+    "waitingAnswerNoName": "En attente de votre réponse",
+    "keptByRule": "Gardé ici par votre règle",
+    "noDate": "Sans date"
+  },
+  "home": {
+    "title": "Ce qui a besoin de vous",
+    "nothing": "Rien n’a besoin de vous."
+  },
+  "inbox": {
+    "nothing": "Aucune conversation.",
+    "no_subject": "(sans objet)",
+    "you": "Vous"
+  },
+  "tasks": {
+    "nothing": "Aucune tâche ouverte.",
+    "due": "pour {{day}}",
+    "planned": "prévue pour {{day}}",
+    "late_one": "en retard de {{count}} jour",
+    "late_other": "en retard de {{count}} jours"
+  },
+  "day": {
+    "calendar": "Calendrier",
+    "tasks": "Tâches",
+    "needs_you": "Vous attend",
+    "nothing_calendar": "Rien au calendrier.",
+    "nothing_tasks": "Aucune tâche ce jour-là.",
+    "nothing_needs_you": "Rien n’attend de réponse.",
+    "all_day": "Toute la journée"
   }
 }
