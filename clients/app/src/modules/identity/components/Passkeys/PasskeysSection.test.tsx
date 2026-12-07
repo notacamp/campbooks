@@ -81,9 +81,9 @@ describe("PasskeysSection", () => {
     expect(await screen.findByText("No passkeys yet.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Add a passkey/u }));
     expect(await screen.findByRole("list", { name: "Your passkeys" })).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Add a passkey/u })).toHaveFocus(),
-    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Add a passkey/u })).toHaveFocus();
+    });
   });
 
   it("marks a passkey added this week New, but not the one the account was made with", async () => {
