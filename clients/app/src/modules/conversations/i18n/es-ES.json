@@ -247,6 +247,9 @@
     "model": {
       "decide": "El modelo de decisión ha respondido ({{evidence}})."
     },
+    "read": {
+      "phishing": "Scout ha leído el correo y ha visto que parece phishing ({{evidence}})."
+    },
     "knn": {
       "neighbours": "Correo parecido se ordenó así antes."
     },
@@ -434,7 +437,8 @@
         "model": "Modelo",
         "knn": "Correo parecido",
         "cascade": "Reglas y luego modelo",
-        "taught": "Una regla"
+        "taught": "Una regla",
+        "read": "Lectura de Scout"
       },
       "suggestion": "una sugerencia",
       "actsFrom": "actúa desde {{threshold}}",

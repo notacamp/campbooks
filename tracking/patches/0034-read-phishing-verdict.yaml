@@ -1,0 +1,17 @@
+# Scout's read can find phishing (campbooks-cloud#440, OpenSpec change
+# read-phishing-verdict): the read's one `complete` call also says whether the
+# message is phishing, and a "yes" is stored as a `suspicious` answer that
+# acts. Its tracked event says whether the read gave that verdict: an optional
+# flag on conversations.message_read_completed v1, absent for structured data
+# and for a read that gave none. Adding an optional property breaks no field,
+# so the version stays 1. No new operation, job, schedule or handler. Applied
+# with
+# `cargo run -q -p campbooks-tracking-plan -- apply tracking/patches/0034-read-phishing-verdict.yaml`.
+changelog:
+  - date: "2026-12-08"
+    plan_version: 35
+    change: "Scout's read finds phishing (campbooks-cloud#440): conversations.message_read_completed v1 gets an optional phishing flag (whether Scout's read found the message to be phishing; absent for structured data and when the read gave no verdict); no new event."
+    pr: ""
+
+properties:
+  - { event: "conversations.message_read_completed", version: 1, property: "phishing", type: "bool", required: false, classification: "operational", description: "Whether Scout's read found the message to be phishing; absent for structured data and when the read gave no verdict." }

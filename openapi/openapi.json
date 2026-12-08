@@ -26399,7 +26399,8 @@
           "model",
           "knn",
           "cascade",
-          "taught"
+          "taught",
+          "read"
         ]
       },
       "DecisionView": {

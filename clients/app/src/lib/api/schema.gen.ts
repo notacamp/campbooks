@@ -4742,7 +4742,7 @@ export interface components {
          * @description What kind of strategy gave an answer.
          * @enum {string}
          */
-        DecisionSource: "rules" | "model" | "knn" | "cascade" | "taught";
+        DecisionSource: "rules" | "model" | "knn" | "cascade" | "taught" | "read";
         /** @description One answer of the decide pass about the newest inbound message. */
         DecisionView: {
             /**

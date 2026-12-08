@@ -153,3 +153,47 @@ fn options_json(question: &Question) -> Value {
         QuestionKind::Noul { .. } => json!(["false", "true"]),
     }
 }
+
+/// The source Scout's read stores its phishing verdict under
+/// (campbooks-cloud#440).
+pub const READ_SOURCE: &str = "read";
+/// The reason a read's phishing verdict gives; its evidence is the model.
+pub const READ_PHISHING: &str = "read.phishing";
+
+/// Scout's read found `message` to be phishing: store it as a `suspicious`
+/// answer of `true` of source [`READ_SOURCE`] that acted, so every check of
+/// a suspicious message honours it as it honours the decide pass's
+/// (campbooks-cloud#440). It has no confidence: the read answers yes or no.
+/// `state_version` is the read's prompt version. Stored once per message;
+/// `true` when this call stored it. Only a "yes" is ever stored: a read never
+/// clears or weakens a warning.
+pub async fn record_read_verdict(
+    conn: &mut PgConnection,
+    workspace: WorkspaceId,
+    (message, conversation): (MessageId, ConversationId),
+    model: &str,
+    state_version: i16,
+) -> Result<bool, sqlx::Error> {
+    let reasons = json!([{ "rule": READ_PHISHING, "evidence": model }]);
+    let stored = sqlx::query(
+        "INSERT INTO conversations.decisions
+             (id, workspace_id, message_id, conversation_id, question, source, strategy,
+              value, options, model, reasons, acted, state_version)
+         VALUES ($1, $2, $3, $4, $5, $6, 'read_message', 'true'::jsonb, '[\"false\", \"true\"]',
+                 $7, $8, true, $9)
+         ON CONFLICT (message_id, question, source) DO NOTHING",
+    )
+    .bind(DecisionId::new())
+    .bind(workspace.as_uuid())
+    .bind(message)
+    .bind(conversation)
+    .bind(triage::SUSPICIOUS)
+    .bind(READ_SOURCE)
+    .bind(model)
+    .bind(reasons)
+    .bind(state_version)
+    .execute(conn)
+    .await?
+    .rows_affected();
+    Ok(stored == 1)
+}

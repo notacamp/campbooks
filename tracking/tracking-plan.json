@@ -221,6 +221,12 @@
       "date": "2026-11-30",
       "plan_version": 34,
       "pr": "#746"
+    },
+    {
+      "change": "Scout's read finds phishing (campbooks-cloud#440): conversations.message_read_completed v1 gets an optional phishing flag (whether Scout's read found the message to be phishing; absent for structured data and when the read gave no verdict); no new event.",
+      "date": "2026-12-08",
+      "plan_version": 35,
+      "pr": ""
     }
   ],
   "coverage": [
@@ -11622,6 +11628,11 @@
               "read"
             ],
             "type": "string",
+            "x-classification": "operational"
+          },
+          "phishing": {
+            "description": "Whether Scout's read found the message to be phishing; absent for structured data and when the read gave no verdict.",
+            "type": "boolean",
             "x-classification": "operational"
           },
           "summary_ready": {
@@ -25686,8 +25697,8 @@
     }
   ],
   "generated_by": "campbooks-tracking-plan",
-  "plan_date": "2026-11-30",
-  "plan_version": 34,
+  "plan_date": "2026-12-08",
+  "plan_version": 35,
   "properties": [
     {
       "classification": "operational",
@@ -27299,6 +27310,19 @@
       "property": "outcome",
       "required": true,
       "type": "enum",
+      "version": 1
+    },
+    {
+      "classification": "operational",
+      "description": "Whether Scout's read found the message to be phishing; absent for structured data and when the read gave no verdict.",
+      "event": "conversations.message_read_completed",
+      "example": "",
+      "list": false,
+      "of": "",
+      "pattern": "",
+      "property": "phishing",
+      "required": false,
+      "type": "bool",
       "version": 1
     },
     {

@@ -40,6 +40,8 @@ Each answer has a confidence. An answer acts only when Scout is sure enough. Oth
 
 Facts from headers and addresses (list mail, automatic mail, no-reply senders) can only say no. They never decide what a message means. Nothing reads the words of a message with keyword rules. The model reads the words.
 
+Scout's read of a message (its summary, dates and asks) also says whether it is phishing. If it says yes, the message gets the phishing warning like any suspicious mail, even when the first answer was "not suspicious", and nothing it asked for is kept. "How Campbooks decided" names Scout's read as the source. It can only add a warning, never remove one.
+
 ### Corrections
 
 When a member moves a conversation to another stream, or answers a need with Not needed, Scout records a correction. Scout learns from corrections. A correction is not a rule.

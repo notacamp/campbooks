@@ -1249,3 +1249,279 @@ fn the_sender_s_data_covers_what_the_pass_named() {
     let only_items = (json!([{"kind": "travel"}]), json!([]));
     assert!(!covers(Some(&only_items), Some(&flag(Some("deadline")))));
 }
+
+// --- Scout's read can find phishing (campbooks-cloud#440) --------------------
+
+/// A read that says phishing, and would also have said a summary, a due
+/// date, a payment to make and a charge: none of it may be kept.
+fn phishing_read() -> Value {
+    json!({
+        "en": "A message claiming to be from your provider says your payment failed.",
+        "pt-PT": "Uma mensagem que diz ser do seu fornecedor afirma que o pagamento falhou.",
+        "es-ES": "Un mensaje que dice ser de su proveedor afirma que el pago ha fallado.",
+        "fr": "Un message se présentant comme votre fournisseur dit que le paiement a échoué.",
+        "lapses_at": null, "due_on": "2026-10-20",
+        "items": [{
+            "kind": "charge", "title": "Hosting renewal", "starts": "2026-10-20",
+            "ends": null, "all_day": true, "time_zone": null, "place": null,
+            "quote": "renewal", "updates": null, "cancels": null
+        }],
+        "asks": [{
+            "title": "Update the card", "quote": "pay", "due": null, "verb": "pay",
+            "amount_minor": null, "amount_currency": null, "done_by": "elsewhere",
+            "same_as": null
+        }],
+        "phishing": true
+    })
+}
+
+/// `(provider message id, source, value, acted)` of every `suspicious`
+/// answer, in that order.
+async fn suspicious_answers(kit: &Kit) -> Vec<(String, String, Value, bool)> {
+    sqlx::query_as(
+        "SELECT m.provider_message_id, d.source, d.value, d.acted
+           FROM conversations.decisions d
+           JOIN conversations.messages m ON m.id = d.message_id
+          WHERE d.question = 'suspicious' ORDER BY 1, 2",
+    )
+    .fetch_all(&kit.db)
+    .await
+    .unwrap()
+}
+
+/// `(reason, question)` of the open need of `provider`'s conversation.
+async fn open_need(kit: &Kit, provider: &str) -> Option<(String, String)> {
+    let conversation: sqlx::types::Uuid = kit.conversation_of(provider).await.parse().unwrap();
+    sqlx::query_as(
+        "SELECT reason, question FROM conversations.needs
+          WHERE conversation_id = $1 AND state = 'open'",
+    )
+    .bind(conversation)
+    .fetch_optional(&kit.db)
+    .await
+    .unwrap()
+}
+
+/// What the model was asked about each message, by subject.
+async fn asked(server: &MockServer) -> Vec<Value> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|request| {
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap()
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_read_that_finds_phishing_puts_the_warning_in_place_of_the_bill(db: PgPool) {
+    let server = complete(&phishing_read()).await;
+    let kit = kit(db, &server).await.tracking();
+    let (workspace, _, sam, _) = sams_needs(&kit).await;
+
+    // The hosting bill was read as a Pay need, with its sender's address.
+    let bill = asked(&server)
+        .await
+        .into_iter()
+        .find(|input| input["email"]["subject"] == "Your invoice INV-2041")
+        .unwrap();
+    assert_eq!(bill["need"], "pay");
+    assert_eq!(bill["email"]["address"], "billing@acme-hosting.example");
+    assert_eq!(bill["header_facts"]["sender_failed_authentication"], false);
+
+    // Each read that said phishing is a `suspicious` answer of its own that
+    // acted, next to the decide pass's, which it leaves as it was.
+    let answers = suspicious_answers(&kit).await;
+    for provider in FLAGGED {
+        assert!(
+            answers.contains(&(provider.to_owned(), "read".to_owned(), json!(true), true)),
+            "{provider}: {answers:?}"
+        );
+        assert!(
+            answers.contains(&(provider.to_owned(), "model".to_owned(), json!(false), true)),
+            "{provider}: {answers:?}"
+        );
+    }
+    // The bill's Pay need is now the phishing warning.
+    assert_eq!(
+        open_need(&kit, "needs-3").await,
+        Some(("review".to_owned(), "suspicious".to_owned()))
+    );
+
+    // Nothing of the scam is kept or announced.
+    let kept: Vec<(Value, Value, Value, Option<chrono::NaiveDate>, String)> = sqlx::query_as(
+        "SELECT texts, items, asks, due_on, state FROM conversations.message_reads
+          WHERE layer = 'model'",
+    )
+    .fetch_all(&kit.db)
+    .await
+    .unwrap();
+    assert_eq!(kept.len(), FLAGGED.len());
+    for (texts, items, asks, due_on, state) in kept {
+        assert_eq!(
+            (texts, items, asks, due_on, state.as_str()),
+            (json!({}), json!([]), json!([]), None, "read")
+        );
+    }
+    assert!(kit.events("conversations.message_read").await.is_empty());
+    assert!(kit.events("conversations.need_summarised").await.is_empty());
+
+    // The member is shown the read as the source of the warning, with no
+    // threshold, and no summary.
+    let shown = detail(&kit, &sam, workspace, "needs-3", "en").await;
+    assert!(shown["need_summary"].is_null(), "{shown}");
+    let suspicious = shown["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["question"] == "suspicious")
+        .unwrap()
+        .clone();
+    assert_eq!(suspicious["source"], "read");
+    assert_eq!(suspicious["value"], true);
+    assert_eq!(suspicious["acted"], true);
+    assert!(suspicious["threshold"].is_null() && suspicious["confidence"].is_null());
+    assert_eq!(
+        suspicious["reasons"],
+        json!([{"rule": "read.phishing", "evidence": "read-test"}])
+    );
+
+    // Tracked by counts and the verdict only.
+    let reads =
+        campbooks_kernel::testing::tracked_events(&kit.db, "conversations.message_read_completed")
+            .await;
+    let model: Vec<_> = reads
+        .iter()
+        .filter(|event| event.body["layer"] == "model")
+        .collect();
+    assert_eq!(model.len(), FLAGGED.len());
+    for event in model {
+        assert_eq!(event.body["phishing"], true);
+        assert_eq!(event.body["outcome"], "read");
+        assert_eq!(event.body["summary_ready"], false);
+        assert_eq!(event.body["ask_count"], 0);
+        assert!(!event.body.to_string().contains("payment failed"));
+    }
+
+    // Run again: no call, nothing more stored.
+    let before = calls(&server).await;
+    requeue(&kit, workspace, "needs-3").await;
+    assert_eq!(calls(&server).await, before);
+    assert_eq!(suspicious_answers(&kit).await, answers);
+}
+
+/// The `read` answers stored and the bill's open need, after the fixtures'
+/// mail is read with `answer`.
+async fn bill_after(db: PgPool, answer: &Value) -> (usize, Option<(String, String)>) {
+    let server = complete(answer).await;
+    let kit = kit(db, &server).await;
+    let _ = sams_needs(&kit).await;
+    let read = suspicious_answers(&kit)
+        .await
+        .into_iter()
+        .filter(|(_, source, ..)| source == "read")
+        .count();
+    (read, open_need(&kit, "needs-3").await)
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_read_that_finds_no_phishing_changes_nothing(db: PgPool) {
+    let mut answer = good();
+    answer["phishing"] = json!(false);
+    assert_eq!(
+        bill_after(db, &answer).await,
+        (0, Some(("pay".to_owned(), "money".to_owned())))
+    );
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_read_with_no_verdict_changes_nothing(db: PgPool) {
+    // `good()` has no `phishing`: a model that leaves it out.
+    assert_eq!(
+        bill_after(db, &good()).await,
+        (0, Some(("pay".to_owned(), "money".to_owned())))
+    );
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn a_warning_from_the_read_is_said_safe_like_any_other(db: PgPool) {
+    let server = complete(&phishing_read()).await;
+    let kit = kit(db, &server).await;
+    let (workspace, _, sam, _) = sams_needs(&kit).await;
+    let conversation = kit.conversation_of("needs-3").await;
+    let message = kit.message_of("needs-3").await;
+
+    let safe = kit
+        .post(
+            &sam,
+            &format!("/api/v1/w/{workspace}/conversations/{conversation}/need/resolve"),
+            Some(json!({"outcome": "not_needed", "message_id": message})),
+        )
+        .await;
+    assert_eq!(safe.status, StatusCode::OK, "{:?}", safe.json);
+    assert!(open_need(&kit, "needs-3").await.is_none());
+    // The correction is against the read's own answer.
+    let corrected: (String, String, String, String) = sqlx::query_as(
+        "SELECT c.question, c.from_value, c.to_value, d.source
+           FROM conversations.corrections c
+           JOIN conversations.decisions d ON d.id = ANY(c.decision_ids)
+           JOIN conversations.messages m ON m.id = c.message_id
+          WHERE m.provider_message_id = 'needs-3'",
+    )
+    .fetch_one(&kit.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        corrected,
+        (
+            "suspicious".to_owned(),
+            "true".to_owned(),
+            "false".to_owned(),
+            "read".to_owned()
+        )
+    );
+}
+
+#[sqlx::test(migrations = "../../../migrations")]
+async fn where_replies_go_and_a_failed_check_reach_the_read(db: PgPool) {
+    let server = complete(&good()).await;
+    let kit = kit_with(db, &server, clinic_deps()).await;
+    let workspace = WorkspaceId::new();
+    let (sam, sam_id) = kit.member("sam", workspace);
+    let inbox = kit
+        .inbox(
+            workspace,
+            "sam@example.com",
+            &[(sam_id, InboxRole::Manager)],
+        )
+        .await;
+    let mut mail = clinic("Bom dia. A sua consulta está marcada. Até breve.");
+    let message = &mut mail["changes"][0]["message"];
+    message["reply_to"] = json!([{"name": "Pagamentos", "address": "payments@elsewhere.example"}]);
+    message["headers"] = json!({
+        "authentication_results": "mx.example.com; dkim=pass header.d=clinica-sol.example; \
+                                   dmarc=fail (p=REJECT) header.from=clinica-sol.example"
+    });
+    kit.ingest_value(workspace, inbox, &mail).await;
+
+    let path = read_path(&kit, workspace, "clinic-1").await;
+    assert_eq!(kit.post(&sam, &path, None).await.json["outcome"], "queued");
+    kit.run_jobs().await;
+
+    let read = asked(&server).await;
+    assert_eq!(read.len(), 1, "{read:?}");
+    let input = &read[0];
+    assert_eq!(input["email"]["from"], "Clínica Sol");
+    assert_eq!(input["email"]["address"], "recepcao@clinica-sol.example");
+    assert_eq!(
+        input["email"]["reply_to"],
+        json!(["payments@elsewhere.example"])
+    );
+    assert_eq!(
+        input["header_facts"],
+        json!({"sender_failed_authentication": true, "reply_to_other_domain": true})
+    );
+}
