@@ -29,6 +29,9 @@ pub enum DecisionSource {
     Cascade,
     /// A rule a member taught.
     Taught,
+    /// Scout's read of the message (the `complete` role), which only ever
+    /// says a message is phishing (campbooks-cloud#440).
+    Read,
 }
 
 impl DecisionSource {
@@ -39,6 +42,7 @@ impl DecisionSource {
             "knn" => Ok(Self::Knn),
             "cascade" => Ok(Self::Cascade),
             "taught" => Ok(Self::Taught),
+            "read" => Ok(Self::Read),
             other => Err(Error::internal(format!(
                 "unknown decision source `{other}`"
             ))),
@@ -110,13 +114,15 @@ pub struct DecisionView {
     pub reasons: Vec<ReasonView>,
 }
 
-/// The confidence from which `view`'s source may act on its question.
+/// The confidence from which `view`'s source may act on its question. None
+/// for Scout's read: its phishing verdict has no confidence and acts when it
+/// says yes (campbooks-cloud#440).
 pub fn threshold(policy: &Policy, view: &DecisionView) -> Option<u8> {
     let source = match view.source {
         DecisionSource::Rules => Source::Rules,
         DecisionSource::Model => Source::Model,
         DecisionSource::Taught => Source::Taught,
-        DecisionSource::Knn | DecisionSource::Cascade => return None,
+        DecisionSource::Knn | DecisionSource::Cascade | DecisionSource::Read => return None,
     };
     match policy.switch(&view.question, source) {
         Switch::Record => None,
@@ -196,9 +202,9 @@ pub async fn attach(conn: &mut PgConnection, summaries: &mut [ConversationSummar
     Ok(())
 }
 
-/// Every question's answer about `message` (the model's before the rules';
-/// a model's only when given under a passed answers check), in the
-/// question's order of asking.
+/// Every question's answer about `message` (a taught rule's, then Scout's
+/// read's, then the model's, then the rules'; a model's only when given under
+/// a passed answers check), in the question's order of asking.
 pub async fn for_message(conn: &mut PgConnection, message: MessageId) -> Result<Vec<DecisionView>> {
     let rows = sqlx::query_as!(
         DecisionRow,
@@ -208,7 +214,8 @@ pub async fn for_message(conn: &mut PgConnection, message: MessageId) -> Result<
                round(confidence * 100)::smallint AS confidence, acted, reasons
           FROM conversations.decisions
          WHERE message_id = $1 AND (source <> 'model' OR model_version LIKE 'checked:%')
-         ORDER BY question, (source = 'taught') DESC, (source = 'model') DESC, created_at DESC
+         ORDER BY question, (source = 'taught') DESC, (source = 'read') DESC,
+                  (source = 'model') DESC, created_at DESC
         "#,
         message as MessageId,
     )

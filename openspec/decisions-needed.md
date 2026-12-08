@@ -136,3 +136,18 @@ Self-hosters are unaffected.
 **Decided 2026-10-23:** the recommendation, (a). The owner approved the
 prototype and said to implement it.
 
+
+## Scout's read for a Pay need on mail it does not flag
+
+Scout's read now gives a phishing verdict (campbooks-cloud#440, change
+`read-phishing-verdict`), but it runs only for a **flagged** message: one the
+decide pass answered `asks_action`, `has_deadline` or `has_dated_thing` yes
+at 0.6 or more. A Pay need raised by `money: owed` alone, with none of those,
+gets no read, so no summary and no phishing verdict. Money is what phishing
+asks for, so this is the gap that matters most. Options: leave it; flag every
+message with an open Pay need (one more `complete` call per such message,
+counted against the daily AI limit as background work); or flag them only
+when the decide pass's `suspicious` answer is not a sure "no".
+**Recommended:** flag every message with an open Pay need. Pay needs are few
+(bills), each is a question the member answers anyway, and one read per bill
+also gives it a summary and its due date.

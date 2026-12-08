@@ -201,6 +201,30 @@ describe("needs in words", () => {
     expect(rows[2]?.source).toBe("needs.how.source.rules · 0.99 · needs.how.suggestion");
   });
 
+  // Scout's read found phishing (campbooks-cloud#440): it acted, with no
+  // confidence and no threshold, so it is no suggestion.
+  it("names Scout's read as the source of a phishing warning", () => {
+    const base = MARTA_DETAIL.decisions[0];
+    if (base === undefined) {
+      throw new Error("no decision");
+    }
+    const [read] = howRows(t, () => true, [
+      {
+        ...base,
+        question: "suspicious",
+        value: true,
+        source: "read",
+        confidence: null,
+        acted: true,
+        threshold: null,
+        reasons: [{ rule: "read.phishing", evidence: "complete" }],
+      },
+    ]);
+    expect(read?.question).toBe("scout.whySuspicious");
+    expect(read?.answer).toBe('needs.how.yes reasons.read.phishing{"evidence":"complete"}');
+    expect(read?.source).toBe("needs.how.source.read");
+  });
+
   // Scout isn't sure whose move it is (campbooks-cloud#372).
   it("asks whose move it is when the email went to other people", () => {
     const copied = need(COPIED);

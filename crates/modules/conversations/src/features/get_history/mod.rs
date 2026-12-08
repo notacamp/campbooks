@@ -219,16 +219,16 @@ const MESSAGES: &str = "SELECT id, direction, sender, sent_at FROM conversations
      WHERE conversation_id = $1 ORDER BY sent_at DESC, id DESC LIMIT $2";
 
 /// Scout's answers about those messages: per message and question, the one
-/// the client shows (taught before model before the rest, newest), and a
-/// model's only when given under a passed answers check.
+/// the client shows (taught before Scout's read before model before the rest,
+/// newest), and a model's only when given under a passed answers check.
 const DECISIONS: &str = "SELECT DISTINCT ON (message_id, question) \
             message_id, question, value, source, \
             round(confidence * 100)::smallint AS confidence, acted, created_at \
        FROM conversations.decisions \
       WHERE conversation_id = $1 AND message_id = ANY($2) \
         AND (source <> 'model' OR model_version LIKE 'checked:%') \
-      ORDER BY message_id, question, (source = 'taught') DESC, (source = 'model') DESC, \
-               created_at DESC";
+      ORDER BY message_id, question, (source = 'taught') DESC, (source = 'read') DESC, \
+               (source = 'model') DESC, created_at DESC";
 
 /// The corrections still standing (not taken back), newest first.
 const CORRECTIONS: &str = "SELECT question, from_value, to_value, corrected_by, created_at \

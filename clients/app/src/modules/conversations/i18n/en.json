@@ -246,6 +246,9 @@
     "model": {
       "decide": "The decide model answered ({{evidence}})."
     },
+    "read": {
+      "phishing": "Scout read the email and found it looks like phishing ({{evidence}})."
+    },
     "knn": {
       "neighbours": "Mail like this was sorted this way before."
     },
@@ -433,7 +436,8 @@
         "model": "Model",
         "knn": "Similar mail",
         "cascade": "Rules, then model",
-        "taught": "A rule"
+        "taught": "A rule",
+        "read": "Scout’s read"
       },
       "suggestion": "a suggestion",
       "actsFrom": "acts from {{threshold}}",

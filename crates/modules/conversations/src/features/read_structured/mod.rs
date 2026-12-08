@@ -327,6 +327,8 @@ async fn keep(
                 item_count: crate::domain::tracked::count(items.len()),
                 ask_count: crate::domain::tracked::count(asks.len()),
                 summary_ready: false,
+                // The sender's own data says nothing about phishing.
+                phishing: None,
             },
         )
         .await?;

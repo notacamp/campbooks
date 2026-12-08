@@ -43,7 +43,7 @@ pub(crate) mod store;
 
 use std::time::Duration;
 
-use campbooks_ai::{Gateway, Role, usage::Scope};
+use campbooks_ai::{Gateway, Role, decide::signals::facts::Facts, usage::Scope};
 use campbooks_kernel::{
     EventBus, JobContext, JobError, JobHandler,
     blobs::{BlobOwner, BlobRef, BlobStore},
@@ -57,7 +57,7 @@ use sqlx::{Postgres, Transaction};
 
 pub use self::store::enqueue;
 use self::{
-    prompt::{Answer, Email, Input, KnownItem, OpenTask, Veto, Vetted},
+    prompt::{Answer, Email, HeaderFacts, Input, KnownItem, OpenTask, Veto, Vetted},
     store::Trigger,
 };
 use crate::{
@@ -65,6 +65,7 @@ use crate::{
     domain::{
         blobs::{Budget, words},
         dated::{self, Flagged},
+        decisions,
         needs::{self, NeedSettings},
         plain_text::{self, Quotes},
         read::{ReadAsk, ReadItem},
@@ -85,6 +86,10 @@ const RAW_TEXT_BYTES: usize = 64 * 1024;
 const RAW_HTML_BYTES: usize = 256 * 1024;
 /// Longest subject or sender name handed on, in bytes.
 const SHORT_BYTES: usize = 300;
+/// Most `Reply-To` addresses handed on.
+const MAX_REPLY_TO: usize = 5;
+/// Longest model name kept with a verdict, in bytes.
+const MODEL_BYTES: usize = 120;
 /// Calls for one message: the first, and one retry later.
 pub(crate) const MAX_CALLS: i16 = 2;
 /// How long a job over the daily AI limit waits before it tries again.
@@ -220,14 +225,14 @@ impl JobHandler for ReadMessage {
             return Ok(());
         };
         let usage = Scope::workspace(ctx.state().db.clone(), workspace, FEATURE);
-        let answer = match usage
+        let (answer, model) = match usage
             .run(gateway.chat_with_room(
                 Role::Complete,
                 prompt::request_for(&read.input, read.waiting),
             ))
             .await
         {
-            Ok(response) => parsed(&response),
+            Ok(response) => (parsed(&response), model_name(&response.model)),
             // The workspace used its whole daily limit: wait for it to
             // reset, as background work does.
             Err(campbooks_ai::Error::OverDailyCap { .. }) => {
@@ -250,15 +255,35 @@ impl JobHandler for ReadMessage {
                 {
                     return Err(redact::ai(&error));
                 }
-                None
+                (None, String::new())
             }
         };
         let events = ctx.state().events.clone();
         let blobs = ctx.state().blobs.clone();
         let tracker = ctx.state().tracker.clone();
         let tx = ctx.tx().await?;
-        keep(tx, (&events, &tracker), &blobs, &self.needs, &read, answer).await?;
+        keep(
+            tx,
+            (&events, &tracker),
+            &blobs,
+            &self.needs,
+            &read,
+            answer,
+            &model,
+        )
+        .await?;
         Ok(())
+    }
+}
+
+/// The model that answered, as the provider named it, bounded; `complete`
+/// when it named none.
+fn model_name(reported: &str) -> String {
+    let name = cut_bytes(reported.trim(), MODEL_BYTES);
+    if name.is_empty() {
+        "complete".to_owned()
+    } else {
+        name
     }
 }
 
@@ -388,6 +413,7 @@ async fn load(
             return Ok(None);
         }
     };
+    let people = needs::people(&mut tx, message).await?;
     let known = store::known_items(&mut tx, row.conversation_id).await?;
     let owner = store::owner(&mut tx, row.inbox_id).await?;
     let sender: Address = serde_json::from_value(row.sender.clone()).map_err(decode)?;
@@ -437,10 +463,36 @@ async fn load(
     if text.trim().is_empty() {
         return Ok(None);
     }
+    let address = cut_bytes(&sender.address, SHORT_BYTES);
     let from = sender
         .name
         .filter(|name| !name.trim().is_empty())
         .unwrap_or(sender.address);
+    // Where replies go and what the headers say of the sender: facts for the
+    // model to weigh, as the decide pass's hints (campbooks-cloud#440).
+    let reply_to: Vec<String> = people
+        .as_ref()
+        .and_then(|envelope| envelope.header("reply-to"))
+        .map(|value| {
+            value
+                .split(',')
+                .map(str::trim)
+                .filter(|address| !address.is_empty())
+                .take(MAX_REPLY_TO)
+                .map(|address| cut_bytes(address, SHORT_BYTES))
+                .collect()
+        })
+        .unwrap_or_default();
+    let header_facts = people
+        .as_ref()
+        .map(|envelope| {
+            let hints = Facts::of(envelope).hints();
+            HeaderFacts {
+                sender_failed_authentication: hints.authentication_failed,
+                reply_to_other_domain: hints.reply_elsewhere,
+            }
+        })
+        .unwrap_or_default();
     let shown: Vec<KnownItem> = known
         .iter()
         .rev()
@@ -483,6 +535,8 @@ async fn load(
         input: Input {
             email: Email {
                 from: cut_bytes(&from, SHORT_BYTES),
+                address,
+                reply_to,
                 sent_at: row.sent_at.to_rfc3339_opts(SecondsFormat::Secs, true),
                 subject: cut_bytes(&row.subject, SHORT_BYTES),
                 text,
@@ -494,6 +548,7 @@ async fn load(
             dated_kind: flag.and_then(|flagged| flagged.kind),
             known_items: shown,
             open_tasks,
+            header_facts,
         },
         rereading: plan.rereading,
         need_open: plan.need_open,
@@ -526,7 +581,10 @@ pub(crate) fn covers(structured: Option<&(Value, Value)>, flag: Option<&Flagged>
 
 /// Keep what the call gave for `read` in `tx`: the read or a failure, with the
 /// dates, items and asks; then work its need out again (the dates may change
-/// it) and say what was written.
+/// it) and say what was written. A read that says the message is phishing
+/// keeps nothing of it and stores its verdict, answered by `model`, as a
+/// `suspicious` answer, so the need worked out again is the phishing warning
+/// (campbooks-cloud#440).
 #[allow(clippy::too_many_lines)]
 async fn keep(
     tx: &mut Transaction<'_, Postgres>,
@@ -535,7 +593,28 @@ async fn keep(
     settings: &NeedSettings,
     read: &Read,
     answer: Option<Answer>,
+    model: &str,
 ) -> Result<(), JobError> {
+    let verdict = answer.as_ref().and_then(|answer| answer.phishing);
+    let phishing = verdict == Some(true);
+    // Nothing of a scam is kept: no dates, items, asks or summary.
+    let answer = answer.map(|answer| {
+        if phishing {
+            Answer {
+                en: String::new(),
+                pt_pt: String::new(),
+                es_es: String::new(),
+                fr: String::new(),
+                lapses_at: None,
+                due_on: None,
+                items: Vec::new(),
+                asks: Vec::new(),
+                ..answer
+            }
+        } else {
+            answer
+        }
+    });
     let (lapses_at, due_on) = answer.as_ref().map_or((None, None), |answer| {
         prompt::read_dates(answer, read.sent_at)
     });
@@ -564,10 +643,14 @@ async fn keep(
         .as_ref()
         .map(prompt::kept)
         .filter(|texts| !texts.is_empty());
-    // Usable: it parsed, and either said something or had nothing to say
-    // (no need open to summarise).
+    // Usable: it parsed, and either said something (that it is phishing, too)
+    // or had nothing to say (no need open to summarise).
     let usable = answer.is_some()
-        && (texts.is_some() || !items.is_empty() || !asks.is_empty() || !read.need_open);
+        && (phishing
+            || texts.is_some()
+            || !items.is_empty()
+            || !asks.is_empty()
+            || !read.need_open);
     if !usable {
         tracing::warn!(feature = FEATURE, "no usable read");
     }
@@ -599,8 +682,20 @@ async fn keep(
         0
     };
     let workspace = read.workspace.to_string();
-    // Its dates may change the need (a lapse time, a due date).
+    // Its dates may change the need (a lapse time, a due date), and so does a
+    // phishing verdict: the warning replaces any other need.
     if stored + marked > 0 {
+        if phishing {
+            decisions::record_read_verdict(
+                tx,
+                read.workspace,
+                (read.message, read.conversation),
+                model,
+                prompt::VERSION,
+            )
+            .await?;
+            tracing::info!(feature = FEATURE, "the read found phishing");
+        }
         needs::refresh(tx, events, &workspace, read.conversation, settings).await?;
         // Counts only, never what it read (campbooks-cloud#325).
         tracker
@@ -623,6 +718,7 @@ async fn keep(
                     item_count: tracked::count(items.len()),
                     ask_count: tracked::count(asks.len()),
                     summary_ready,
+                    phishing: verdict,
                 },
             )
             .await?;

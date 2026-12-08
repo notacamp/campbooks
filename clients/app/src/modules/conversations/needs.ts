@@ -379,7 +379,7 @@ function decimal(value: number): string {
 /**
  * "How Campbooks decided": per question, the answer in words with its
  * reasons, then where the numbers come from (source, confidence, the
- * threshold it was held to, or that it is a suggestion).
+ * threshold it was held to, or that it is a suggestion when it did not act).
  */
 export function howRows(
   t: Translate,
@@ -398,11 +398,13 @@ export function howRows(
     if (decision.confidence !== null && decision.confidence !== undefined) {
       parts.push(decimal(decision.confidence));
     }
-    parts.push(
-      decision.threshold === null || decision.threshold === undefined
-        ? t("needs.how.suggestion")
-        : t("needs.how.actsFrom", { threshold: decimal(decision.threshold) }),
-    );
+    if (decision.threshold !== null && decision.threshold !== undefined) {
+      parts.push(t("needs.how.actsFrom", { threshold: decimal(decision.threshold) }));
+    } else if (!decision.acted) {
+      parts.push(t("needs.how.suggestion"));
+    }
+    // An answer that acted with no threshold (Scout's read finding phishing,
+    // campbooks-cloud#440) is no suggestion: its source and reasons say it.
     return [
       {
         question: t(label),
