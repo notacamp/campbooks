@@ -24,6 +24,41 @@ describe("Message", () => {
     expect(article.querySelector("time")).toHaveAttribute("datetime", "2026-10-09T17:42");
   });
 
+  it("shows the sender's address and where replies go", () => {
+    renderUi(
+      <MessageCard
+        from="Billing Department"
+        address="message-service@sender.ledgerbooks.example"
+        time="Mon 02:16"
+        recipients="To Ana Duarte"
+        replies="Replies go to accounts.desk@mailbox.example.net"
+      >
+        Please update your card.
+      </MessageCard>,
+    );
+    const article = screen.getByRole("article");
+
+    expect(article).toHaveTextContent(
+      "Billing Department message-service@sender.ledgerbooks.exampleMon 02:16To Ana DuarteReplies go to accounts.desk@mailbox.example.net",
+    );
+    expect(
+      screen.getByText("message-service@sender.ledgerbooks.example").tagName.toLowerCase(),
+    ).toBe("bdi");
+  });
+
+  it("leaves the address and the replies line out when not given", () => {
+    renderUi(
+      <MessageCard from="Sofia Pessoa" time="Fri 17:42">
+        Attached the revised scope.
+      </MessageCard>,
+    );
+
+    expect(screen.getByRole("article")).toHaveTextContent(
+      "Sofia PessoaFri 17:42Attached the revised scope.",
+    );
+    expect(screen.queryByText(/Replies go to/u)).not.toBeInTheDocument();
+  });
+
   it("sets yours apart and says who it went to", () => {
     renderUi(
       <MessageCard from="You" addressee="→ Marta Silva" side="yours" time="Thu 17:40">

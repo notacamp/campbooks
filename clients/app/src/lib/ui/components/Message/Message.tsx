@@ -12,6 +12,11 @@ export type MessageSide = "theirs" | "yours";
 
 export interface MessageCardProps {
   from: string;
+  /**
+   * The sender's address, after the name: "Billing Department
+   * message-service@sender.example". Leave it out when `from` is the address.
+   */
+  address?: string | undefined;
   /** After the sender, for a message of yours: "→ Marta Silva". */
   addressee?: string | undefined;
   side?: MessageSide | undefined;
@@ -22,6 +27,8 @@ export interface MessageCardProps {
   dateTime?: string | undefined;
   /** Who it went to: "To Sam Rivera, cc Leo Brandt". */
   recipients?: string | undefined;
+  /** Where replies go when that is somewhere else: "Replies go to desk@mailbox.example". */
+  replies?: string | undefined;
   /**
    * Plain text, shown as a paragraph. With `rich`, any block content (a
    * {@link SafeHtml} frame for an HTML body): untrusted HTML renders only
@@ -47,12 +54,14 @@ export interface MessageCardProps {
 /** One message of a conversation. */
 export function MessageCard({
   from,
+  address,
   addressee,
   side = "theirs",
   avatar,
   time,
   dateTime,
   recipients,
+  replies,
   children,
   rich = false,
   attachment,
@@ -71,6 +80,14 @@ export function MessageCard({
         <div className={styles["head"]}>
           <b className={styles["from"]}>
             {from}
+            {address === undefined || address === "" ? null : (
+              <>
+                {" "}
+                <span className={styles["address"]}>
+                  <bdi>{breakable(address)}</bdi>
+                </span>
+              </>
+            )}
             {addressee === undefined || addressee === "" ? null : (
               <>
                 {" "}
@@ -83,6 +100,12 @@ export function MessageCard({
           </time>
         </div>
         {recipients === undefined ? null : <p className={styles["recipients"]}>{recipients}</p>}
+        {replies === undefined || replies === "" ? null : (
+          <p className={styles["replies"]}>
+            <Icon name="reply" className={styles["repliesIcon"]} />
+            <span className={styles["repliesText"]}>{replies}</span>
+          </p>
+        )}
         {found}
         {rich ? (
           <div className={styles["rich"]}>{children}</div>
@@ -102,6 +125,13 @@ export function MessageCard({
       </div>
     </article>
   );
+}
+
+/** An address that may wrap after its "@" and before a dot, not inside a name. */
+function breakable(address: string): ReactNode[] {
+  return address
+    .split(/(?<=@)|(?=\.)/u)
+    .flatMap((part, index) => (index === 0 ? [part] : [<wbr key={index} />, part]));
 }
 
 export interface FoldedMessageProps {

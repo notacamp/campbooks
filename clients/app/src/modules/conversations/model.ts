@@ -53,6 +53,54 @@ export function displayName(address: { name?: string | null; address: string } |
   return name === "" ? address.address : name;
 }
 
+/**
+ * The address to show after the sender's name, or `undefined` when the name
+ * is missing or is that address (it already shows once).
+ */
+export function senderAddress(
+  address: { name?: string | null; address: string } | null | undefined,
+): string | undefined {
+  const value = address?.address.trim() ?? "";
+  const name = address?.name?.trim() ?? "";
+  const once = value === "" || name === "" || name.toLowerCase() === value.toLowerCase();
+  return once ? undefined : value;
+}
+
+/** An address's domain, lower-cased ("" without one). */
+function domainOf(address: string): string {
+  const at = address.lastIndexOf("@");
+  return at === -1
+    ? ""
+    : address
+        .slice(at + 1)
+        .trim()
+        .toLowerCase()
+        .replace(/\.$/u, "");
+}
+
+/** One domain is the other, or a subdomain of it. */
+function sameDomain(a: string, b: string): boolean {
+  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
+/**
+ * The Reply-To addresses, when one of them is on another domain than the
+ * sender's (neither domain is the other or a subdomain of it); none
+ * otherwise. Without the Public Suffix List, sibling subdomains of one
+ * organisation count as elsewhere: the line then shows a true fact.
+ */
+export function replyElsewhere(message: Pick<MessageView, "from" | "reply_to">): string[] {
+  const from = domainOf(message.from.address);
+  const replyTo = message.reply_to
+    .map((reply) => reply.address.trim())
+    .filter((reply) => reply !== "");
+  const elsewhere = replyTo.some((reply) => {
+    const domain = domainOf(reply);
+    return domain !== "" && !sameDomain(domain, from);
+  });
+  return elsewhere ? replyTo : [];
+}
+
 /** Machines and bulk senders get the squircle avatar: anything not sorted (or suggested) as Primary. */
 export function avatarKind(conversation: ConversationSummary): "person" | "service" {
   const stream = conversation.suggestion?.stream ?? conversation.stream;

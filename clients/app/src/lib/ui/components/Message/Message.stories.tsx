@@ -63,6 +63,42 @@ export const Full: Story = {
   },
 };
 
+/** The sender's address after the name. */
+export const WithAddress: Story = {
+  args: { address: "sofia@brightloop.example", recipients: "To Ana Duarte" },
+};
+
+/** Sent through a platform, with replies going to another domain. */
+export const RepliesElsewhere: Story = {
+  args: {
+    from: "Billing Department",
+    address: "message-service@sender.ledgerbooks.example",
+    avatar: { kind: "service" },
+    recipients: "To Ana Duarte",
+    replies: "Replies go to accounts.desk@mailbox.example.net",
+    children:
+      "We tried to process your latest subscription payment, but the card on your account did not go through.",
+  },
+};
+
+/** An address with no break wraps inside the card instead of widening it. */
+export const LongAddress: Story = {
+  args: {
+    from: "Notifications",
+    address: "service-notifications-and-account-alerts@mail.subdomain.cloudhost.example",
+    avatar: { kind: "service" },
+    replies:
+      "Replies go to support-ticket-desk-for-all-regions-and-languages@helpdesk.mailbox.example.net",
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-full max-w-sidebar">
+        <Story />
+      </div>
+    ),
+  ],
+};
+
 /** An older message, folded to one line. */
 export const Folded: Story = {
   render: () => (

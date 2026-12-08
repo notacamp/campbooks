@@ -83,6 +83,7 @@
     "messages_other": "{{count}} mensagens",
     "to": "Para {{names}}",
     "cc": "cc {{names}}",
+    "repliesGo": "As respostas vão para {{addresses}}",
     "noSubject": "(sem assunto)",
     "frameTitle": "Mensagem de {{name}}",
     "truncated": "Esta mensagem é longa: o Campbooks mostra a primeira parte.",

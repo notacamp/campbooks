@@ -169,3 +169,47 @@ describe("a trusted sender's images (campbooks-cloud#236)", () => {
     ).toBeVisible();
   });
 });
+
+describe("who sent it (campbooks-cloud#439)", () => {
+  /** A plain-text message, open, from a platform that sends for someone else. */
+  function platform(replyTo: string[]) {
+    return (
+      <ThreadMessage
+        workspaceId={DUARTE.id}
+        conversationId={LEDGER.id}
+        message={{
+          ...MESSAGE,
+          from: {
+            name: "Billing Department",
+            address: "message-service@sender.ledgerbooks.example",
+          },
+          reply_to: replyTo.map((address) => ({ address })),
+          text: { content: "Please update your card.", truncated: false },
+          has_html: false,
+        }}
+        open
+        onOpen={vi.fn()}
+        showImages={false}
+        onShowImages={vi.fn()}
+        kind="service"
+      />
+    );
+  }
+
+  it("shows the sender's address and where replies go when that is another domain", () => {
+    renderWithProviders(platform(["accounts.desk@mailbox.example.net"]));
+    const article = screen.getByRole("article");
+
+    expect(article).toHaveTextContent(
+      "Billing Department message-service@sender.ledgerbooks.example",
+    );
+    expect(screen.getByText("Replies go to accounts.desk@mailbox.example.net")).toBeVisible();
+  });
+
+  it("says nothing more when replies go to the sender's own domain", () => {
+    renderWithProviders(platform(["help@ledgerbooks.example"]));
+
+    expect(screen.getByText("message-service@sender.ledgerbooks.example")).toBeVisible();
+    expect(screen.queryByText(/Replies go to/u)).not.toBeInTheDocument();
+  });
+});

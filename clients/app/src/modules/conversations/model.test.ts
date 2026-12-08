@@ -33,6 +33,8 @@ import {
   previewType,
   reasonText,
   repliedSince,
+  replyElsewhere,
+  senderAddress,
   sentToLine,
   spamMove,
   splitQuoted,
@@ -62,6 +64,50 @@ describe("inbox model", () => {
     expect(displayName({ name: "Maya Okafor", address: "maya@example.com" })).toBe("Maya Okafor");
     expect(displayName({ name: "  ", address: "maya@example.com" })).toBe("maya@example.com");
     expect(displayName(null)).toBe("");
+  });
+
+  it("shows the sender's address after the name, once when it is the name", () => {
+    expect(senderAddress({ name: "Maya Okafor", address: "maya@example.com" })).toBe(
+      "maya@example.com",
+    );
+    expect(senderAddress({ name: "", address: "maya@example.com" })).toBeUndefined();
+    expect(senderAddress({ name: " MAYA@example.com ", address: "maya@example.com" })).toBe(
+      undefined,
+    );
+    // A name that looks like another address shows both: that is the point.
+    expect(senderAddress({ name: "support@bank.example", address: "x@other.example" })).toBe(
+      "x@other.example",
+    );
+    expect(senderAddress(null)).toBeUndefined();
+  });
+
+  it("says where replies go only when that is another domain", () => {
+    const from = {
+      name: "Billing Department",
+      address: "message-service@sender.ledgerbooks.example",
+    };
+    const replies = (...addresses: string[]) => ({
+      from,
+      reply_to: addresses.map((address) => ({ address })),
+    });
+
+    expect(replyElsewhere(replies("accounts.desk@mailbox.example.net"))).toEqual([
+      "accounts.desk@mailbox.example.net",
+    ]);
+    // The sender's own domain, a parent of it or a subdomain of it.
+    expect(replyElsewhere(replies("help@sender.ledgerbooks.example"))).toEqual([]);
+    expect(replyElsewhere(replies("help@LEDGERBOOKS.example."))).toEqual([]);
+    expect(replyElsewhere(replies("help@eu.sender.ledgerbooks.example"))).toEqual([]);
+    // A look-alike is not a subdomain.
+    expect(replyElsewhere(replies("help@notledgerbooks.example"))).toEqual([
+      "help@notledgerbooks.example",
+    ]);
+    // One elsewhere lists them all.
+    expect(
+      replyElsewhere(replies("help@ledgerbooks.example", "accounts.desk@mailbox.example.net")),
+    ).toEqual(["help@ledgerbooks.example", "accounts.desk@mailbox.example.net"]);
+    expect(replyElsewhere(replies())).toEqual([]);
+    expect(replyElsewhere(replies("not-an-address"))).toEqual([]);
   });
 
   it("says the decide answers as suggestions, and nothing when there are none", () => {

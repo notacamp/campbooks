@@ -25,6 +25,8 @@ import {
   displayName,
   messageTime,
   recipientsLine,
+  replyElsewhere,
+  senderAddress,
   splitQuoted,
   type Translate,
 } from "../../model";
@@ -106,6 +108,16 @@ export function ThreadMessage({
   const from = yours ? t("reader.you") : sender;
   const side = yours ? "yours" : "theirs";
   const addressee = yours ? addresseeLine(t, message) : undefined;
+  // Who really sent it, and where replies go when that is elsewhere
+  // (campbooks-cloud#439); not for messages the inbox sent.
+  const address = yours ? undefined : senderAddress(message.from);
+  const repliesTo = yours ? [] : replyElsewhere(message);
+  const replies =
+    repliesTo.length === 0
+      ? undefined
+      : t("reader.repliesGo", {
+          addresses: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(repliesTo),
+        });
   const avatar = yours ? { kind, initials: initialsOf(sender) } : { kind };
   const time = messageTime(message.sent_at, i18n.language, now);
   // Its words for the folded snippet, asked for on their own when the
@@ -194,6 +206,7 @@ export function ThreadMessage({
     <MessageCard
       anchor={`message-${message.id}`}
       from={from}
+      address={address}
       addressee={addressee}
       side={side}
       avatar={avatar}
@@ -205,6 +218,7 @@ export function ThreadMessage({
           ? undefined
           : recipientsLine(t, message, i18n.language)
       }
+      replies={replies}
       rich={message.has_html}
       found={found}
       files={files}
