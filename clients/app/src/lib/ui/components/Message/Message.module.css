@@ -26,7 +26,21 @@
 }
 
 .from {
+  min-width: 0;
   font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The sender's address after the name. Kept whole on its own line when it
+ * does not fit beside the name; a long one wraps after "@" or before a dot.
+ */
+.address {
+  display: inline-block;
+  max-width: 100%;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  color: var(--text-tertiary);
 }
 
 .addressee {
@@ -58,6 +72,27 @@
   color: var(--text-tertiary);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* "Replies go to …": a fact, in the neutral tone, under the recipients. */
+.replies {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  margin-top: var(--space-0-5);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.repliesIcon {
+  width: var(--space-3);
+  height: var(--space-3);
+  align-self: center;
+}
+
+.repliesText {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .rich {

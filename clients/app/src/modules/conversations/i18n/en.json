@@ -83,6 +83,7 @@
     "messages_other": "{{count}} messages",
     "to": "To {{names}}",
     "cc": "cc {{names}}",
+    "repliesGo": "Replies go to {{addresses}}",
     "noSubject": "(no subject)",
     "frameTitle": "Message from {{name}}",
     "truncated": "This message is long: Campbooks shows the first part.",
