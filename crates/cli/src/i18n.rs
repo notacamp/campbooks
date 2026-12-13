@@ -222,6 +222,8 @@ mod tests {
             include_str!("cli.rs"),
             include_str!("commands.rs"),
             include_str!("ctx.rs"),
+            include_str!("dates.rs"),
+            include_str!("day.rs"),
             include_str!("discovery.rs"),
             include_str!("login.rs"),
             include_str!("net.rs"),

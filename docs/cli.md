@@ -6,13 +6,25 @@ Campbooks crate, and your token never leaves your machine, except to your own in
 
 ## Install
 
-From a checkout of this repository, with a Rust toolchain:
+**From a release.** Every `next-v*` release carries `campbooks-<version>-<target>.tar.gz` and a
+`.sha256` for macOS (`aarch64-apple-darwin`, `x86_64-apple-darwin`) and Linux
+(`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`):
 
 ```sh
-cargo install --path crates/cli      # installs the `campbooks` binary
+gh release download next-v<version> -R notacamp/campbooks -p 'campbooks-*-aarch64-apple-darwin.tar.gz*'
+shasum -a 256 -c campbooks-*.tar.gz.sha256      # must say OK
+tar -xzf campbooks-*.tar.gz && mv campbooks-*/campbooks ~/.local/bin/
 ```
 
-Release binaries and a package come later.
+**From source**, with a Rust toolchain:
+
+```sh
+cargo install --locked --git https://github.com/notacamp/campbooks --branch next campbooks-cli
+# or, from a checkout:
+cargo install --path crates/cli
+```
+
+A package manager formula comes later.
 
 ## Sign in
 
@@ -44,11 +56,67 @@ change it.
 | `campbooks whoami` | The instance, the account, the access you granted and the workspace. |
 | `campbooks workspaces` | Your workspaces, the default marked with `*`. |
 | `campbooks workspaces use <id or name>` | Make one the default. |
+| `campbooks home` | What needs you, in Home's order and bands. |
+| `campbooks inbox` | Your inbox, newest first. |
+| `campbooks tasks` | Your open tasks, overdue first. |
+| `campbooks today`, `tomorrow`, `day <date>` | One day: the calendar, the tasks and what needs an answer. |
 | `campbooks token` | Print a fresh access token, for `curl`. |
 | `campbooks api <METHOD> <PATH>` | Call the API. |
 
 Options every command takes: `--json` (stable machine output, never translated), `--locale`,
 `--instance` and `--workspace <id or name>`.
+
+### The day
+
+These only read, and need the default read-only access. Each prints plain lines in your language
+(`--locale`, else your terminal's), and takes `--json` for the API's own objects, joined and never
+renamed or translated.
+
+```sh
+campbooks home
+campbooks inbox --unread --limit 10
+campbooks inbox --stream receipts
+campbooks tasks --overdue
+campbooks tasks --due tomorrow
+campbooks tomorrow
+campbooks day 2026-12-01 --json
+```
+
+```
+Tuesday 1 December
+
+Calendar
+  All day      Rita's birthday
+  09:30–10:00  Weekly sync · Room 2
+
+Tasks
+  Pay the Lumen Studio invoice  due today
+
+Needs you
+  Now    Reply  Rita Costa    Venue for the March offsite  Overdue · 2 days
+  Today  Pay    Lumen Studio  Invoice INV-2041             Due today
+```
+
+- **`home`** reads Home's open items (`attention`), then their conversations and tasks by id (at
+  most 100 to a call), and prints them under Now, Today, This week and Whenever with the reason
+  (Reply, Decide, Do, Pay, Nudge…) and why they are there, in Home's own words. A record you
+  can't see, or of a kind the CLI doesn't know, shows by its reason alone. `--json` prints
+  `{ items: [{ item, record }], counts, tasks_elsewhere }`.
+- **`inbox`** lists conversations newest first: an unread mark, the sender, the subject, how long
+  ago, and what Scout says it needs. `--stream` picks a stream, `--unread` keeps only conversations
+  with unread messages (it reads on, up to five pages, until it has `--limit`; default 20, at most
+  100). `--json` prints `{ conversations }`.
+- **`tasks`** lists open tasks, overdue first. `--overdue`, `--due today|tomorrow|YYYY-MM-DD` and
+  `--undated` filter them. `--json` prints `{ tasks }`.
+- **`today`, `tomorrow`, `day <YYYY-MM-DD>`** print one day by this computer's clock: events (all
+  day first, then by time, in local time), the tasks due or planned that day, and what needs an
+  answer (Home's Now and Today for today; the items due that day for another day). Each section
+  says so when it is empty. `--json` prints `{ date, events, tasks, needs_you }`.
+
+Every call that takes it carries this computer's UTC offset, and calendar days go as dates so the
+instance cuts them in your own time zone. If this computer is in another zone than your calendar, a
+late event can land on the day before or after; `--json` keeps the raw times. Colour (bold bands,
+red for what is overdue) is used only on a terminal, and never when `NO_COLOR` is set.
 
 ### `api`
 
