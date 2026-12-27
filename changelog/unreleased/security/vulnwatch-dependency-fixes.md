@@ -6,3 +6,5 @@
 - **Scout's sorting model image moves to Transformers 5.25.0.** It fixes a hole in the
   `transformers serve` command (Dependabot 44), which the image never runs. tokenizers 0.23.3
   and huggingface_hub 2.7.0 come with it.
+- **The server image runs on a patched Debian 13 base.** It brings the fixed glibc and OpenSSL
+  (CVE-2026-136270, CVE-2026-84782). Self-hosters get it by pulling the new image.

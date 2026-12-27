@@ -64,7 +64,10 @@ RUN cargo build --release --locked --package campbooks-server --bin campbooks-se
 RUN mkdir -p /out/blobs
 
 # --- runtime: distroless, non-root, no shell ----------------------------------
-FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+# Debian 13 while the builder stays on bookworm: a binary linked against an older
+# glibc runs on a newer one. debian12 lagged behind on glibc and OpenSSL fixes
+# (CVE-2026-136270, CVE-2026-84782).
+FROM gcr.io/distroless/cc-debian13:nonroot AS runtime
 ARG GIT_SHA=""
 LABEL org.opencontainers.image.title="campbooks-server" \
       org.opencontainers.image.description="Campbooks server: API and web client" \

@@ -2,17 +2,3 @@
 # while, each with why and an expiry: after its date an entry stops applying
 # and the scan fails again. Remove an entry as soon as the base image ships
 # the fix. One CVE per entry; never a package or a whole severity.
-
-# libssl3 in gcr.io/distroless/cc-debian12 (3.0.20; fixed in 3.0.22-1~deb12u2).
-# campbooks-server never loads the system OpenSSL: it is built on rustls and
-# has no openssl-sys in Cargo.lock, so the library is present but unused.
-# Accepted until the distroless image ships the fix (owner, 2026-10-28).
-# Renewed 2026-10-31: Debian ships the fix in bookworm-security, but
-# distroless's current cc-debian12:nonroot still carries 3.0.20-1~deb12u2.
-# Renewed 2026-11-30: the scan on PR #740 still finds 3.0.20-1~deb12u2 in
-# cc-debian12:nonroot.
-# Remove this entry as soon as it ships 3.0.22.
-# This file applies to every image, so the entry also hides the finding in the
-# Laya image, which does load OpenSSL (Python's ssl). Laya is covered instead by
-# ci.yml's "Debian packages are current" check and its daily APT_REFRESH rebuild.
-CVE-2026-84782 exp:2026-12-22
