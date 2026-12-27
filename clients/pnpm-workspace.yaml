@@ -43,3 +43,6 @@ peerDependencyRules:
 # Drop once Storybook moves to a docgen plugin without glob (0.8+ uses tinyglobby).
 overrides:
   glob@<14.0.6: ^14.0.6
+  # parse5 8.0 (GHSA for CVE-2026-133245, denial of service on malformed surrogates)
+  # arrives through jsdom 30.1.3. Test-only. Drop once jsdom asks for 8.1.1+.
+  parse5@>=7.0.0 <8.1.1: ^8.1.1
