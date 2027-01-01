@@ -79,7 +79,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 # Serialization / config
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-figment = { version = "0.10.19", features = ["env"] }
+figment = { version = "0.11.0", features = ["env"] }
 toml = "1.1.8"
 
 # Internationalization: CLDR plural rules for the server's message catalogues
