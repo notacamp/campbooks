@@ -157,7 +157,7 @@ serde-saphyr = { version = "2.2.0", default-features = false, features = ["deser
 # (XSS through `<set>` in MathML; our allow-list has neither tag) and 4.2.5 is
 # yanked. 4.2.5 fixed RUSTSEC-2026-0533 (mutation XSS). 4.2.4 fixed RUSTSEC-2026-0373 (CSS `url(` matched
 # case-sensitively, so `URL(` could slip a remote image past the scheme filter).
-ammonia = "=4.2.7"
+ammonia = "=4.2.8"
 # Email: inlining a message's style sheets into `style` attributes before
 # ammonia cleans it (conversations, campbooks-cloud#160). No default
 # features: never fetches a remote sheet (`http`) or reads a file (`file`).
@@ -195,7 +195,7 @@ mail-parser = { version = "0.11.9", default-features = false }
 # but is the first release on html5ever 0.40; older ones would bring a second
 # copy of html5ever, cssparser and selectors. Relax to a caret requirement
 # after 2026-11-04. `chrono-tz`: the IANA zones of an invitation's `TZID`.
-icalendar = { version = "=0.17.17", default-features = false, features = ["parser"] }
+icalendar = { version = "=0.17.22", default-features = false, features = ["parser"] }
 scraper = { version = "=0.29.0", default-features = false, features = ["errors"] }
 chrono-tz = "0.10.4"
 # Schedule: a series is stored once, with the provider's own RRULE/EXDATE/RDATE
