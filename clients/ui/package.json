@@ -44,7 +44,7 @@
   },
   "dependencies": {
     "@fontsource-variable/funnel-display": "5.3.0",
-    "@fontsource-variable/funnel-sans": "5.3.0"
+    "@fontsource-variable/funnel-sans": "6.0.0"
   },
   "peerDependencies": {
     "i18next": "^26.4.2",
