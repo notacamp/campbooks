@@ -43,7 +43,7 @@
     "lint": "eslint . --max-warnings 0 && stylelint --allow-empty-input \"src/**/*.css\""
   },
   "dependencies": {
-    "@fontsource-variable/funnel-display": "5.3.0",
+    "@fontsource-variable/funnel-display": "6.0.0",
     "@fontsource-variable/funnel-sans": "5.3.0"
   },
   "peerDependencies": {
