@@ -60,7 +60,7 @@
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "9.39.5",
-    "@storybook/addon-a11y": "10.6.4",
+    "@storybook/addon-a11y": "11.1.0",
     "@storybook/addon-vitest": "10.6.4",
     "@storybook/react-vite": "10.6.4",
     "@tailwindcss/vite": "4.3.3",
